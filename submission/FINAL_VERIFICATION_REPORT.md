@@ -1,113 +1,110 @@
-# Final verification report (final release pass, 23 Nov 2026)
+# Final verification report (release 1.1.0, 14 Dec 2026)
 
-**Scope:** everything verifiable without your approval. Production, the sharing link, YouTube and Devpost are untouched.
+**Scope:**
+- the code on `main`;
+- the Forge production release;
+- the production rehearsal on a new Jira Cloud site;
+- the claims made in the README, the judge guides, the film and the Devpost copy.
 
-**Evidence rule:**
-- **Live** means done by hand on the development site or in the isolated `recovery` environment, with synthetic data.
-- **Automated** means tests only.
-- Nothing is claimed beyond its evidence.
+The report for 1.0.0 (23 Nov 2026) is in the git history of this file.
 
-## 1. Build and checks (run at the final commit of this pass)
+**Status labels used below:**
+
+| Label | Meaning |
+|---|---|
+| Passed live | Done by hand, in Jira, with synthetic data. "Production" means the production release on the new site `article25-judge-2026` (14 Dec). Earlier live runs were on the development site or in an isolated environment (23 Nov) |
+| Passed automatically | Covered by the automated tests only |
+| Simulated only | Shown in a local browser or in the film from real components and services, not in Jira |
+| Not tested | Not exercised |
+| Blocked | Could not be exercised |
+
+## 1. Build and checks
 | Check | Result |
 |---|---|
-| `npm run check` (local, Node 24) | ✅ Exit 0 |
-| Lint, copy lint (35 files), **permission-freeze guard** (new) | ✅ |
-| Backend tests | ✅ 204 / 204 (183 at the start of the pass; +4 AI cap and spend; +17 approval validity on 24 Nov) |
-| UI tests (jsdom + axe) | ✅ 89 / 89 (87 at the start; +1 spend line; +1 invalidation reason) |
-| Real-browser contrast (Chromium, light and dark ADS tokens) | ✅ 24 / 24 |
-| Bundles (gzip, initial) | ✅ Panel 81.6 KB (budget 200); desk 101.5 KB (budget 400) |
-| `forge lint` | ✅ No issues |
-| `npm audit` | ⚠️ 7 moderate, all `glob`/`minimatch` pulled in by `@forge/manifest` (build-time tooling, not reachable with user input). The offered fix downgrades `@forge/sql` (breaking), so not applied. **Accepted risk** |
-| GitHub Actions on the latest head `f22baaf` (24 Nov) | ✅ Both runs succeeded (§8): 204 backend, 89 UI, 24 contrast |
+| `npm run check` (Node 24, 14 Dec, branch `release/v1.1.0-submission`) | Exit 0 |
+| Lint, copy lint, permission-freeze guard (3 scopes, 9 module types) | Passed |
+| Backend tests (`node:test`) | 411 / 411 |
+| UI tests (Vitest, Testing Library, axe) | 140 / 140 |
+| Real-browser colour contrast (Chromium, Atlassian light and dark tokens) | 30 / 30 |
+| Bundles (gzip, all files) | Panel 95.6 KB (budget 200 KB); desk 116.6 KB (budget 400 KB) |
+| CI (GitHub Actions) | Runs the same `npm run check` on every pull request and every push to `main`. PRs #11 and #12 were green before merging |
+| `npm audit` | 7 moderate advisories, all reached only through `@forge/manifest` (via `cheerio`/`css-what`, `glob` and `minimatch`). These are manifest-parsing and file-matching libraries that are never given user input. `npm audit fix` would change Forge's own dependency tree, so it was not applied. **Accepted risk**, to be re-checked when Forge publishes updates |
 
-## 2. AI safeguards (verified in code and tests)
-| Safeguard | Where | Evidence | Status |
+## 2. Production release
+| Item | State |
+|---|---|
+| Forge environment | `production`, deployed from `main` at `e72e57a` (Forge version 2.1.0, 14 Dec 2026). The install on the rehearsal site is up to date |
+| Distribution | Forge Sharing link (in the README, `docs/JUDGE_INSTALL.md` and the Devpost copy). It installs into production only |
+| Record signing | Production key `k9620d032c9c3ef19`, fingerprint `9620 d032 c9c3 ef19 26b7 4ef9 6a9f c5d6 de98 8fef 5b18 9d76 0ea0 7927 9d15 b821`. The private key is an encrypted Forge variable; it was never printed or committed |
+| AI | On, model `claude-haiku-5-5`, 300 checks a day and a USD 5 spending cap per installation |
+| Privacy policy | `docs/privacy-policy.md` on `main`, contact `sidtheone007.hak@gmail.com` (given by the owner) |
+| Development site | Not changed during this release |
+
+## 3. Claim verification
+Every product claim used in the README, the judge guides, the film or the Devpost copy is listed here.
+
+| Proposed claim | Implementation evidence | Test or demonstration evidence | Allowed in submission? |
 |---|---|---|---|
-| Hard spend cap, server-side | `screening.js extract()`: `spend.reserve()` is one conditional `UPDATE … WHERE micros + ? <= cap` in SQL, before the call; settled to the actual cost after | Tests: cap blocks the call; reserve-then-settle; **20 parallel screenings never reserve past the cap** (new) | ✅ |
-| Reservation is a true upper bound | `pricing.js estimateInputTokens` | **Fixed:** it assumed 3 characters per token, so unusual text could overshoot the cap slightly. Now one token per character. Test added | ✅ Fixed |
-| No cap → no AI | `screening.js` (`!settings.aiSpendCapMicros` → rules) | Test: AI disabled without a cap even if switched on | ✅ |
-| Settings must not claim AI is on when it can't run | `desk.js aiActive` | **Fixed:** without a cap, Settings said "On". Now it needs the switch, availability **and** a cap. Test added | ✅ Fixed |
-| Daily call budget (300 planned) | `usage.reserveAiCall`: conditional `UPDATE … WHERE llm_calls < budget` | Tests: budget 0 → no call; **12 parallel jobs, budget 4 → exactly 4 calls** (new) | ✅ |
-| Fallback is labelled, with the right reason | `copy.screening.aiStatus` | **Fixed:** a reached cap was shown as "Today's AI check budget is used up". It now has its own status: *The AI spending limit for this installation is reached.* | ✅ Fixed |
-| Admins can see spend | Settings → Privacy checks → *AI spending limit* ("$x of $5.00 used") | UI test (new) | ✅ New |
-| AI cannot approve | Human decisions need a reviewer (`decide`, server-side). System decisions are only *invalidated* or *carried over*, computed deterministically from signal sets | Code review; review tests | ✅ |
-| AI cannot remove findings | `analyse.js`: the rules floor always runs; AI signals are merged on top | Pipeline tests ("never CLEAR without AI" etc.) | ✅ |
-| Grounded evidence | `verifySignals`: every AI quote must match the text verbatim, or it is discarded; excerpts are 120 characters or fewer | Tests; M2 live: 0 quotes rejected | ✅ |
-| No content in logs | `logger.js` allow-list; no `console.*` in app code; gate logs key names only | Logger tests; a repository scan | ✅ |
-| Prompt injection | The ticket text is data in `<ITEM>`; the output must be a schema-valid tool call; the rules floor still applies | Pipeline tests (malformed output → rules) | ✅ |
+| New and edited work items are checked in the background | `manifest.yml` triggers (created, updated) → `a25-screening` queue → consumer; `core/screening-text.js` (summary and description) | Backend tests; passed live (production, scenario d) | **Yes** |
+| Every finding quotes the exact words; AI quotations are verified against the text | `core/evidence.js`, `verifySignals` in `core/analyse.js` | Tests; passed live: *every quotation verified against the text* | **Yes** |
+| A versioned rules engine sets the outcome; the AI cannot remove findings or lower the outcome | `core/rules.js` (rules `r1.1.0`); `core/analyse.js` `mergeFloor` and `boundByFloor` | Pipeline tests; passed live: *R-SENS-2 … Rules r1.1.0* | **Yes** |
+| A named human makes every approval; nothing is approved automatically | `review.js` (human decisions need a reviewer); system entries are only *invalidated* or *carried over* | Tests; passed live | **Yes** |
+| The decision is bound to the exact text the reviewer saw | Content fingerprint in the decision ID; stale and concurrent decisions refused | Tests; passed live (decision shows *Content c6972f7e*) | **Yes** |
+| Separation of duties, on by default, audited | `review.js` `SOD_BLOCKED`; settings events | Tests; passed live (scenarios g, h, m) | **Yes** |
+| Jira refuses a protected transition until an approval covers the current text | `jira:workflowValidator` → `core/gate.js` `evaluateGate` | Tests; passed live (production, scenarios f, h, i) | **Yes** |
+| Monitoring records what it would block; Enforcing blocks | `core/gate.js` `applyMode` | Tests; passed live (production, scenarios e, f) | **Yes** |
+| New privacy signals invalidate the approval and close the gate | `recheckVerdict`: anything added, or a more severe outcome | Tests; passed live (production, scenario i) | **Yes** |
+| A re-check that finds nothing new carries the approval over | `recheckVerdict` → *Approval carried over* | Tests; passed live (production, scenario j, second work item) | **Yes, with the AI-variance caveat** |
+| A harmless edit always keeps the approval | – | Contradicted live: two small edits on the test text were invalidated by AI-assisted re-checks | **No** |
+| Ed25519-signed decisions in a hash chain; whole-record verification | `core/ledger.js`, `core/chain-core.js` | Tests; passed live (*8 signed records … verified*) | **Yes** |
+| Anyone can verify an exported archive offline; one change fails it | `app/scripts/verify-archive.mjs` | Passed live on the production archive: exit 0; changed rationale exit 1; wrong site exit 1; no pin exit 3 | **Yes** |
+| Restore after a reinstall | Two-step verified restore; restore lock | Tests; passed live in an isolated environment (23 Nov) | **Yes**, as "tested in an isolated environment" |
+| Key rotation with signed successions | `core/ledger.js` | Passed automatically | **Yes, as implementation only** (not as "tested live") |
+| AI within a daily budget and a spending cap, reserved atomically | `usage` and `spend` repositories (conditional SQL updates) | Concurrency tests (20 parallel against the cap, 12 against the budget); passed live: *$0.02 of $5.00 used* | **Yes** |
+| Three read-only Jira scopes, no egress, nothing written to Jira | `manifest.yml`; permission-freeze guard | CI guard; install page lists three read-only permissions | **Yes** |
+| Work-item text is never stored or logged; excerpts of 120 characters or fewer with identifiers replaced | `db/schema.js`; `core/redact.js`; logger allow-list | Tests; `docs/privacy-data-inventory.md` | **Yes** ("pattern-based"; names and postal addresses are not detected) |
+| Accessible UI | axe checks in light and dark themes; focus ring; reflow at 320, 390 and 1280 px | 140 UI tests; 30 contrast tests | **Yes**, as "checked with axe", not as certified |
+| Works in team-managed and company-managed projects | `analyseCoverage` handles both | Team-managed passed live in production; company-managed passed live on the development site (23 Nov) | **Yes** |
+| GDPR compliance, legal advice, zero risk, perfect detection, accuracy figures | – | – | **No** |
+| The AI decides approvals | – | False by design | **No** |
+| Protection across every Jira workflow | The gate protects only the transitions an admin adds it to | – | **No** |
+| An approval stays valid after the approved text changes | – | False by design: it holds only if a re-check finds nothing new | **No** |
+| Released to Forge production and validated on a new Jira Cloud site | Section 2 | `docs/CLEAN_SITE_REHEARSAL.md` Part 0 | **Yes** |
+| Marketplace, Rovo, MCP or Teamwork Graph | None used | – | **No** |
 
-**Approval validity across check modes (resolved 24 Nov):** an approval granted on an AI-assisted check could be carried over by a rule-based re-check of edited text (AI unavailable, or over a limit). This was confirmed as a genuine defect and fixed: a carry-over now needs a re-check at least as thorough as the approval's basis, otherwise the approval is invalidated and needs a human. Details, code references and 18 new tests: [`product/APPROVAL_VALIDITY_INVESTIGATION.md`](../product/APPROVAL_VALIDITY_INVESTIGATION.md).
+## 4. Live vs automated, by area
+| Area | Status |
+|---|---|
+| The 13-step judge journey (install, Get started, gate set-up, screening, Monitoring, Enforcing, separation of duties, approval, invalidation, carry-over, record, verification, offline check) | **Passed live** (production, 14 Dec) |
+| AI-assisted screening and the spending line | **Passed live** (production) |
+| AI limits under concurrency; daily budget exhausted; cap reached; fallback labels | **Passed automatically** |
+| Uninstall → reinstall → restore → verify → re-check | **Passed live** in an isolated environment (23 Nov); passed automatically |
+| Killed and large restores; key rotation and loss | **Passed automatically** |
+| Company-managed workflows | **Passed live** (development site, 23 Nov) |
+| The film's product scenes | **Simulated only**: real components and services with synthetic data, plus one live Jira capture |
+| A second human reviewer; a site run by someone other than the developer; load during judging | **Not tested** |
+| Nothing | **Blocked** |
 
-## 3. Security audit (one focused pass)
+## 5. Security and privacy review
 | Area | Finding | Status |
 |---|---|---|
-| Resolver authorisation | Every admin resolver calls `requireAdmin()` server-side, failing closed if the check errors. Reviewer resolvers check the reviewer group. The actor always comes from the Forge context, never the payload | ✅ |
-| **Audit of trust changes** | `adoptPreviousKey` (adopting a lost key) recorded **no actor** | ✅ **Fixed**: now a `key_adopted` record event with the administrator; test added |
-| As-user access | The workspace, panel and Inbox read Jira as the user before showing stored data; the Inbox and register filter to visible issues | ✅ |
-| SQL | All values are parameterised. Dynamic parts are `LIMIT` integers (`Number(x) \| 0`), placeholder lists, or constant table and column names | ✅ |
-| Jira paths | The `route` template everywhere, except `usersBulk`: ids are regex-validated and URL-encoded first | ✅ |
-| Rendering | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in app code | ✅ |
-| Egress and content | None in the manifest; the guard enforces it | ✅ |
-| Secrets in the repository | No keys, tokens, site names or environment IDs added (diff scanned before push) | ✅ |
-| Dependencies | See `npm audit` above | ⚠️ Accepted |
+| Resolver authorisation | Admin resolvers call `requireAdmin()` server-side and fail closed. Reviewer resolvers check the reviewer group. The actor always comes from the Forge context | Passed |
+| As-user access | The workspace, panel and Inbox read Jira as the user before showing stored data | Passed |
+| SQL | Every value is parameterised. The only dynamic parts are integer limits, placeholder lists and constant names | Passed |
+| Rendering | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in app code | Passed |
+| Egress | None declared; the CI guard enforces it | Passed |
+| Secrets | No keys, tokens or site IDs in the repository. The outgoing diff of every PR was scanned before push. The install link is public by design | Passed |
+| Logs | Content-free (allow-listed fields only) | Passed |
+| Prompt injection | The work-item text is data; the output must be a schema-valid tool call; the rules floor still applies | Passed |
+| Dependencies | See `npm audit` in section 1 | Accepted risk |
+| Privacy policy vs code | Data rows and retention periods match the schema: gate checks purged after 30 days, transfer chunks after 1 hour, screenings removed with the work item | Passed |
 
-## 4. Permissions
-See [`product/PERMISSIONS_MATRIX.md`](../product/PERMISSIONS_MATRIX.md).
-- **Recommendation:** freeze the three read scopes, no egress and the `llm` module on 4 Dec.
-- The new CI guard fails on any change.
-
-## 5. Privacy policy accuracy (draft vs code)
-- Every data row and retention period matches the schema and code: gate checks purged after 30 days, transfers after 1 hour, screenings removed with the work item.
-- **Added:**
-  - the work-item tracking row;
-  - the usage and spend counters (no text, no account IDs);
-  - key adoption in record activity;
-  - the AI limits ([CONFIRM] the published values).
-- **Still open (yours):**
-  - the contact email;
-  - the publication date;
-  - the [REVIEW] items (controller/processor role, data residency, Forge LLM terms, rights wording).
-
-## 6. End-to-end and failure states: live vs automated
-The full table is in [`docs/CLEAN_SITE_REHEARSAL.md`](../docs/CLEAN_SITE_REHEARSAL.md) Part 0.
-
-| Status | Scenarios |
-|---|---|
-| **Live** | Install and self-heal; Get started; rules-mode screening; four decisions; separation of duties (one account); gate in both modes and both project types; invalidation and carry-over; verify, export, offline verification, tamper; uninstall → restore → re-check |
-| **Automated only** | AI-assisted screening (development AI stays off by your rule); the spending cap and daily budget, including concurrency; killed and large restores; key rotation and loss |
-| **Not tested** | Production; the sharing link; a clean second site; a second human reviewer; the judging period |
-
-## 7. Video
-| Check | Result |
-|---|---|
-| Duration, format | 3:59.3 (under 5:00); 1920×1080, 30 fps; H.264 + AAC 48 kHz stereo; 53.3 MB |
-| Integrity | Full decode (`ffmpeg -f null`): **0 errors** |
-| Loudness | −15.0 LUFS integrated; −1.1 dBTP (docs corrected from −1.3) |
-| Captions | Rebuilt: 56 cues of at most two 42-character lines; written spellings (SMS, AI-assisted, rule-based) |
-| Thumbnail | 1280×720 PNG, 343 KB, from the film's palette and type |
-| Rights | `submission/video/VIDEO_ASSETS_AND_LICENCES.md`: no music; invented names; synthetic voice (Apache-2.0); Pixabay effects (set-level licence, per-file provenance not recorded). The Jira frame checked: no user name visible |
-| **Listening** | ✅ Watched and approved by the owner (24 Nov) |
-
-## 8. Git and CI
-**Commits (all authored by Siddhant Patil, no trailers):**
-
-| Commit | Change |
-|---|---|
-| `78f638e` | fix(ai): spending-limit label, upper-bound reservation, spend shown to admins |
-| `c66aab8` | fix(record): key adoption attributed to the administrator |
-| `62e8421` | chore(release): permission freeze guard and permissions matrix |
-| `0f600f5` | docs(release): judge guide, runbook, rehearsal, privacy policy |
-| `821b277` | video: captions, YouTube kit, thumbnail, licence record |
-| `e4fb097` | docs(devpost): every field, and the checklist |
-| `ec577dc` | docs(release): readiness and README; the guard made lint-clean |
-| `ef87c66` | docs(release): final verification report, handover, progress checklist |
-| `5a3dc54` | fix(review): never carry an AI-assisted approval over on a rule-based re-check (24 Nov) |
-| `f22baaf` | docs: approval-validity investigation; reports and counts updated (24 Nov) |
-
-**Push:** `ff8c2e5..f22baaf` to `milestone-m5-record` (normal pushes).
-
-**CI** (read from GitHub after the runs finished): both runs on the latest head `f22baaf` concluded **success**.
-- push run `45252793765`;
-- PR #7 run `45252805791`.
-
-Every step executed: checkout, `npm ci`, lint (incl. *Permission freeze: 3 scopes and 9 module types match the frozen set.*), tests (*pass 204, fail 0*), test:ui (89 passed), the Chromium install, test:contrast (24 passed) and build:ui. (Earlier heads `ec577dc` and `ef87c66` were also green.)
+## 6. Known limitations
+These are listed in the README:
+- AI-assisted re-checks can vary.
+- Only the summary and description are checked.
+- Redaction is pattern-based.
+- There is no approved-vendor list or inventory editor.
+- One record key signs each environment.
+- English only, Jira Cloud only.
+- Article25 is not legal advice.

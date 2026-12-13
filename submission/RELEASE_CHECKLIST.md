@@ -1,6 +1,24 @@
 # Article25 release checklist: from the repository to a submitted Codegeist 2026 entry
 
-**State as of:** 24 Nov 2026, after the merge to `main`. **Deadline:** 22 Dec 2026, 12:00 PT. **Permission freeze:** 4 Dec 2026.
+**Deadline:** 22 Dec 2026, 12:00 PT.
+
+## Status on 14 Dec 2026
+The sections below were written on 24 Nov as the step-by-step plan. They stay as the reference for each procedure. This table is the current state.
+
+| Section | State |
+|---|---|
+| 1. Git and GitHub | Done. PRs #11 and #12 are merged, with CI green; `main` = `e72e57a`. The README, diagrams, screenshots and submission assets are in the branch `release/v1.1.0-submission` |
+| 2. Documents match the implementation | Done. See `FINAL_VERIFICATION_REPORT.md` §3 (claim verification) |
+| 3. Privacy policy | Done. `docs/privacy-policy.md` on `main`, contact `sidtheone007.hak@gmail.com` |
+| 4. Permissions freeze | Done. The three read scopes, `llm` and no egress are unchanged, and the CI guard enforces them |
+| 5. Production | Done. Variables set (record key `k9620d032c9c3ef19`, AI 300 a day, USD 5 cap); `e72e57a` deployed as Forge 2.1.0 |
+| 6. Forge Sharing | Done. The install link is in the README, `docs/JUDGE_INSTALL.md` and the Devpost copy |
+| 7. Clean-site rehearsal | Done. 13/13 scenarios passed live on a new site (`docs/CLEAN_SITE_REHEARSAL.md` Part 0) |
+| 8. YouTube | **Waiting for you.** Watch the final film once, then select the file in YouTube Studio. The kit is `video/YOUTUBE_UPLOAD_KIT.md` |
+| 9. Devpost | **Waiting for you.** Join Codegeist 2026 (accept the rules); then every field can be filled from `DEVPOST_FINAL_SUBMISSION.md` |
+| 10. Your actions | See `FINAL_HANDOVER.md` |
+
+---
 
 This is the one list to follow. Every step says:
 - **What** needs to happen;

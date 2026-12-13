@@ -27,29 +27,34 @@ The working log for the final release and submission phase. It is updated as eac
 | Input | Answer | Date |
 |---|---|---|
 | Privacy contact email | `sidtheone007.hak@gmail.com` | 14 Dec |
-| Clean judge-rehearsal site | the owner has one (name to be read from the Atlassian site picker) | 14 Dec |
-| Devpost and Atlassian sign-in in Chrome | owner signing in | 14 Dec |
+| Clean judge-rehearsal site | `article25-judge-2026.atlassian.net`, new, never had Article25. "Do not modify my original development site." | 14 Dec |
+| Devpost and Atlassian sign-in in Chrome | done by the owner | 14 Dec |
 
 ## Stages
 
 | # | Stage | Status | Evidence |
 |---|---|---|---|
 | 0 | Inventory and baseline | done | this file |
-| 1 | Code, docs and claims audit | in progress | |
-| 2 | Verification suite on the working tree | done (first run) | `npm ci` + `npm run check`: lint, copy lint, permission guard (3 scopes, 9 module types), 411/411 backend, 136/136 UI, 30/30 contrast, build, budgets (panel 95.6 KB gzip, desk 116.6 KB) |
-| 3 | Production config and deploy | pending | |
-| 4 | README and judge docs | pending | |
-| 5 | Film review and YouTube | pending | |
-| 6 | Devpost gallery | pending | |
-| 7 | Devpost copy | pending | |
-| 8 | Devpost form | pending | |
-| 9 | Commit, PR, CI, merge | pending | |
+| 1 | Code, docs and claims audit | done | `submission/FINAL_VERIFICATION_REPORT.md` §3 (claim verification), §5 (security and privacy) |
+| 2 | Verification suite | done | `npm run check` exit 0: 411/411 backend, 140/140 UI, 30/30 contrast, budgets (panel 95.6 KB, desk 116.6 KB gzip) |
+| 3 | Production config, deploy and rehearsal | done | PR #11 merged; production variables set (key `k9620d032c9c3ef19`, AI 300 a day and USD 5); Sharing link; 13/13 scenarios passed live on the new site (`docs/CLEAN_SITE_REHEARSAL.md` Part 0); fixes in PR #12, merged; `e72e57a` deployed as Forge 2.1.0 |
+| 4 | README and judge docs | done, in PR | README rebuilt (20 sections less the video, added once it is public); `docs/DEVELOPMENT.md`; original diagrams `docs/assets/*.svg`; 12 production screenshots |
+| 5 | Film review and YouTube | film reviewed, upload waiting for the owner | No material issue in the film. Kit: `submission/video/YOUTUBE_UPLOAD_KIT.md`; thumbnail `submission/assets/youtube-thumbnail.png`. The 45.7 MB file exceeds the browser tool's 10 MB upload limit, so the owner selects it in YouTube Studio |
+| 6 | Devpost gallery | done | `submission/assets/devpost/` (9 images, 3000 × 2000) and `MANIFEST.md` |
+| 7 | Devpost copy | done | `submission/DEVPOST_FINAL_SUBMISSION.md` (category: Apps for Software Teams; bonus: none) |
+| 8 | Devpost form | waiting for the owner | The account had not joined Codegeist 2026. Joining means accepting the rules and eligibility terms, which is the owner's personal attestation. No Article25 project exists yet, so creating one is not a duplicate |
+| 9 | Commit, PR, CI, merge | in progress | branch `release/v1.1.0-submission` |
 | 10 | Judge review and handover | pending | |
 
 ## Unresolved issues
 
-- Stage A–E code has only been tested automatically and in a local browser simulation, never on a live Forge installation.
+- The film has been checked automatically but not yet watched and heard at normal speed by a person.
+- The install page shows the app name in lower case (*article25*). The owner can rename the app in the developer console.
+- No licence has been chosen: the README says all rights are reserved until the owner decides.
 
 ## Commits and pushes
 
-None yet.
+| PR | Commits | State |
+|---|---|---|
+| #11 Release 1.1.0 | Stage A–E hardening, privacy policy, production release | merged 13 Dec (UTC) |
+| #12 Production rehearsal fixes and judge guide | `e91f76a`, `51fd0d0`, `151cc5a` | merged 13 Dec (UTC), `main` = `e72e57a` |

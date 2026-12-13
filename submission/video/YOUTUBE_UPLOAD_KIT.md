@@ -1,75 +1,78 @@
-# YouTube upload kit (for you to upload; nothing has been uploaded)
+# YouTube upload kit: the Codegeist 2026 film
 
-**Files** (local, git-ignored; rebuild with `VIDEO_PRODUCTION_NOTES.md`):
+This kit is for the final film. The earlier film (3:59, `build/article25-demo-final.mp4`) is kept unchanged and is not uploaded.
+
+## Files
+The film and its captions live in the film project, not in this repository, because they are too large.
 
 | File | Details |
 |---|---|
-| `build/article25-demo-final.mp4` | Video: 3:59.3, 1920×1080, 30 fps, H.264 + AAC, 53.3 MB |
-| `article25-demo.en.srt` | Captions: English, 56 cues |
-| `build/article25-thumbnail.png` | Thumbnail: 1280×720, PNG, 343 KB (YouTube's limit is 2 MB) |
+| `article25-film-2026/deliverables/ARTICLE25_CODEGEIST_2026_FINAL.mp4` | The film: 4:23, 1920 × 1080, 30 fps, H.264 + AAC, 45.7 MB |
+| `article25-film-2026/deliverables/ARTICLE25_CODEGEIST_2026.en.srt` | English captions, 52 cues |
+| `submission/assets/youtube-thumbnail.png` (this repository) | Thumbnail: 1920 × 1080 PNG, 324 KB (YouTube's limit is 2 MB) |
 
-## Title (100 characters or fewer)
+## Title (100 characters or fewer; this one has 77)
 ```
-Article25: privacy review that actually enforces the decision | Jira app on Atlassian Forge
+Article25 — Privacy Review That Actually Enforces the Decision | Codegeist 2026
 ```
 
 ## Description
 ```
-Article25 is a Jira app, built on Atlassian Forge, that makes privacy review part of the workflow, and enforces it.
+Article25 is a Jira app, built on Atlassian Forge, that makes a privacy review part of the workflow and enforces it.
 
-• Detect: new and changed work items are checked for planned processing of personal data. Every finding quotes the exact words it is based on.
-• Review and decide: reviewers decide in a margin-style workspace. Each decision is bound to the exact text that was reviewed, with separation of duties.
-• Enforce: a Jira workflow gate lets work move only when a reviewer has approved the current text. Start in Monitoring, then switch to Enforcing.
-• Invalidate: if the text changes in a way that matters, the approval is invalidated automatically.
-• Record and recover: every decision is an Ed25519-signed record in a hash chain, verifiable offline and restorable after a reinstall.
+When a work item describes new processing of personal data, Article25 finds it and quotes the exact words. It then routes the item to a privacy reviewer, and binds the reviewer's approval to that exact text. A Jira workflow gate refuses the transition until the approval exists. If the text changes and the re-check finds new privacy signals, the approval is invalidated and the gate closes again. Every decision is signed into a hash chain that anyone can verify offline.
 
-Built for Atlassian Codegeist 2026.
+- Detect: new and changed work items are checked in the background. A versioned rules engine sets the outcome; optional AI-assisted extraction can add evidence, and every quotation is verified against the text.
+- Review and decide: an Inbox and a review workspace for a Jira reviewer group, with separation of duties.
+- Enforce: a Jira workflow validator on the transitions an admin chooses. Start in Monitoring, then switch to Enforcing.
+- Record and verify: Ed25519-signed decisions in a hash chain, a signed archive export, and an offline verifier.
 
 Chapters
 0:00 The problem
-0:29 Article25
-0:42 Setting up
-0:59 Detect
-1:26 Review, decide and separation of duties
-1:55 Enforce in Jira
-2:08 Monitoring, then Enforcing
-2:23 Approval invalidated
-2:45 A signed record
-3:04 Recovery after reinstall
-3:21 Under the hood
-3:45 Close
+0:44 Article25
+1:01 Detect
+1:21 Rules, AI and people
+1:35 Jira refuses the transition
+1:51 Review
+2:04 Decide
+2:25 Conditions, then allowed
+2:37 Monitoring, then Enforcing
+2:54 When the plan changes
+3:17 A signed record
+3:31 Verify offline
+3:45 Built on Forge
+4:00 Close
 
 About this video
-- All data, work items, companies and people are synthetic and invented.
-- The product footage is captured from Article25's own interface. One capture is from Jira itself.
-- The narration is a synthetic voice (Kokoro-82M, generated locally).
-- There is no music. The sound effects are used under the Pixabay Content License.
+- All people, vendors, work items and data are synthetic and invented.
+- The product footage shows Article25's own interface, plus one live capture from Jira Cloud.
+- The narration is a synthetic voice (Gemini TTS), the music is AI-generated (Lyria), and the background office footage is AI-generated. The end card says so too.
+- Article25 helps teams run their own privacy reviews. It is not legal advice and does not make anyone compliant with any law.
 
-Source code: https://github.com/Sidd927/codegeist-2026
+Built for Atlassian Codegeist 2026.
+Source code and documentation: https://github.com/Sidd927/codegeist-2026
 ```
 
 ## Settings
 | Setting | Value |
 |---|---|
-| Visibility | **Public** (the rules require public). Upload as **Unlisted** first, check it, then switch to Public |
+| Visibility | **Public**, which the rules require. You can upload as Unlisted first, check it, then switch to Public |
 | Audience | "No, it's not made for kids" |
 | Category | Science & Technology |
-| Tags | Atlassian, Jira, Forge, Codegeist, privacy, privacy review, DPIA, workflow, data protection |
+| Tags | Atlassian, Jira, Forge, Codegeist, Codegeist 2026, privacy, privacy review, DPIA, data protection, workflow |
 | Language and caption language | English |
-| Captions | Upload `article25-demo.en.srt` (*Subtitles → Upload file → With timing*) |
-| Altered or synthetic content | **Yes**: the narration is a synthetic voice. Answer YouTube's disclosure question honestly |
+| Captions | Upload `ARTICLE25_CODEGEIST_2026.en.srt` (*Subtitles → Add language → English → Upload file → With timing*) |
+| Altered or synthetic content | **Yes.** The narration is a synthetic voice and the background footage is generated. Answering Yes is the honest choice |
 | Paid promotion | No |
-| License | Standard YouTube License |
+| Licence | Standard YouTube License |
 | Comments | Your choice |
 
 ## Upload checklist
-- [x] **Listen to the whole film**: done; approved by the owner on 24 Nov.
-- [x] Watch every frame once at full screen (covered by the owner's approval; the Jira capture at 1:56–2:08 was also checked: no name or avatar).
-- [ ] Upload `build/article25-demo-final.mp4` as **Unlisted**.
-- [ ] Paste the title and description; set the thumbnail; upload the SRT.
-- [ ] Answer the synthetic-content disclosure question.
-- [ ] Check processing finished in HD (1080p available).
-- [ ] Open the link in a **private/incognito window**, signed out: it plays, the captions show, the chapters appear.
-- [ ] Switch to **Public**.
-- [ ] Put the URL into Devpost ("Video demo link") and `submission/DEVPOST_FINAL_SUBMISSION.md`.
-- [ ] Re-check it plays signed out after switching to Public.
+- [ ] Watch and listen to the whole film once at normal speed. No person has done this yet; the automated QC is in `article25-film-2026/deliverables/QC_REPORT.md`.
+- [ ] Upload `ARTICLE25_CODEGEIST_2026_FINAL.mp4`. The file is larger than the browser tool's 10 MB upload limit, so you select it in YouTube Studio's file picker.
+- [ ] Paste the title and description, set the thumbnail and upload the captions.
+- [ ] Answer the altered or synthetic content question: Yes.
+- [ ] Wait for HD processing (1080p available).
+- [ ] Open the link signed out, in a private window: it plays, the captions show, and the chapters appear.
+- [ ] Set it to **Public**.
+- [ ] Add the URL to Devpost (*Video demo link*), the README (*Demo video*) and `submission/DEVPOST_FINAL_SUBMISSION.md`.
