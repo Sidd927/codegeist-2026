@@ -35,6 +35,15 @@ export function findingDetail(f) {
   return null;
 }
 
+/**
+ * "New to this project": the finding is not in the project's data inventory or approved-vendor list.
+ * Without an approved-vendor list there is nothing to be new against, so no badge is shown
+ * (the detail already says "no approved-vendor list yet"). It never means "new since the last approval".
+ */
+export function isNewToProject(f) {
+  return f?.isNew === true && f.detail !== 'no_approved_list';
+}
+
 /** Margin-note model for a finding with verified evidence. */
 export function toNote(f) {
   return {
@@ -43,7 +52,7 @@ export function toNote(f) {
     label: findingLabel(f),
     detail: findingDetail(f),
     quote: f.excerpt,
-    isNew: f.isNew,
+    isNew: isNewToProject(f),
     severity: f.severity,
     certainty: F.certainty[f.certainty] ?? null,
     explanation: F.explanation[f.kind] ?? null,
