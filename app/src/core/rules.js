@@ -3,7 +3,10 @@
 // The AI never chooses the outcome; it only supplies evidence-checked signals.
 import { SENSITIVE } from './extraction/schema.js';
 
-export const RULES_VERSION = 'r1.0.0';
+// r1.1.0: R-NEG yields to high-risk criteria and to open questions; AI-assisted results keep floor-external recipients and
+// are bounded by the floor outcome (R-FLOOR-BOUND, core/analyse.js). Changes every pipeline version,
+// so older results show as "rules updated" until re-checked; approvals stay bound to their text.
+export const RULES_VERSION = 'r1.1.0';
 
 /** Outcome vocabulary (PRODUCT_REQUIREMENTS §1), least to most severe. SCREENING_FAILED is a pipeline state. */
 export const OUTCOMES = ['CLEAR', 'INVENTORY_UPDATE', 'NEEDS_INFO', 'REVIEW_REQUIRED', 'DPIA_LIKELY'];
@@ -44,7 +47,12 @@ export function evaluate(signals, { mode, inventory = { configured: false, appro
 
   // ---- ordered rules: first match decides; every rule is recorded in the trace
   const RULES = [
-    { id: 'R-NEG', when: () => negated && !hasData && external.length === 0, outcome: 'CLEAR', params: {} },
+    // A "no personal data" statement only clears text with no data, no external recipient, no
+    // high-risk pattern (tracking, scoring, large scale…) AND no unresolved question RELEVANT to the
+    // assessment (recipients, transfers, sensitive data, purpose: the same set R-OQ escalates). The
+    // statement cannot outrank the criteria or answer such a question; other questions (retention,
+    // other) do not block it, so they never turn a genuine negation into an escalation.
+    { id: 'R-NEG', when: () => negated && !hasData && external.length === 0 && critCount === 0 && relevantQuestions.length === 0, outcome: 'CLEAR', params: {} },
     { id: 'R-SENS-2', when: () => sensitive && (critCount >= 2 || children), outcome: 'DPIA_LIKELY', params: { criteria: critCount } },
     { id: 'R-WP248-2', when: () => critCount >= 2, outcome: 'DPIA_LIKELY', params: { criteria: critCount } },
     { id: 'R-SENS', when: () => sensitive, outcome: 'REVIEW_REQUIRED', params: {} },
@@ -71,6 +79,7 @@ export function evaluate(signals, { mode, inventory = { configured: false, appro
   let outcome = decided.outcome;
   const reasons = [{ ruleId: decided.id, outcome, params: decided.params }];
   // Fail-safe: the rule-based extractor has low recall, so its silence is not evidence of "no concern".
+  // (An explicit negation still clears in rule-based mode, but only when R-NEG's conditions hold.)
   if (mode === 'rules' && outcome === 'CLEAR' && decided.id !== 'R-NEG') {
     outcome = 'NEEDS_INFO';
     reasons.push({ ruleId: 'R-FALLBACK-LIMITED', outcome, params: {} });

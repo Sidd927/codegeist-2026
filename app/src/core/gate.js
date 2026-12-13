@@ -28,17 +28,19 @@ export const REASONS = Object.freeze({
   SYSTEM_UNAVAILABLE: { allow: false, message: 'Article25 could not verify the privacy decision right now, so the transition was stopped. Try again in a minute.' },
   TIMEOUT: { allow: false, message: 'Article25 took too long to verify the privacy decision, so the transition was stopped. Try again.' },
   OUT_OF_SCOPE: { allow: false, message: 'This transition is protected by Article25, but this project is not in Article25\'s scope. Ask your Jira administrator to fix the configuration.' },
+  CONTENT_TOO_LONG: { allow: false, message: 'This work item\'s description is longer than Article25 can check and show to a reviewer, so no approval can cover it. Shorten it or split it into smaller work items, then ask for a privacy review.' },
+  CONTENT_UNREADABLE: { allow: false, message: 'This work item\'s description contains images, files, macros or embedded content that Article25 cannot read, so no approval can cover it. Describe that content in text and take it out of the description (files can stay attached to the work item), then ask for a privacy review.' },
 
   NOT_SCREENED: { allow: false, message: 'Article25 has not checked this work item yet. Open the Privacy panel and choose "Check now", then request a review.' },
   CHECK_IN_PROGRESS: { allow: false, message: 'Article25 is checking the latest text of this work item. Try again in a minute.' },
   CHECK_FAILED: { allow: false, message: 'Article25 could not check this work item. Open the Privacy panel and choose "Re-check".' },
   REVIEW_REQUIRED: { allow: false, message: 'This work item needs a privacy review. A reviewer must approve it in Article25 before it can move on.' },
-  NO_REVIEW_DECISION: { allow: false, message: 'Article25 found no privacy concern, but this transition requires a reviewer\'s decision. Ask a reviewer to approve it in Article25.' },
+  NO_REVIEW_DECISION: { allow: false, message: 'The check did not ask for a privacy review, but this transition requires a reviewer\'s approval. Ask a reviewer to approve it in Article25.' },
   CONDITIONS_OUTSTANDING: { allow: false, message: 'This work item was approved with conditions. A reviewer must confirm the conditions are met (by recording "Approve") before it can move on.' },
   NEEDS_MORE_INFORMATION: { allow: false, message: 'A reviewer asked for more information. Answer their questions in the work item, then ask for a new decision.' },
   REJECTED: { allow: false, message: 'A reviewer rejected the processing described in this work item. It cannot move on unless a reviewer records a new decision.' },
   APPROVAL_INVALIDATED: { allow: false, message: 'The text changed in a way that needs a new privacy review, so the earlier approval no longer applies. Ask a reviewer to review it again.' },
-  CHANGED_RECHECKING: { allow: false, message: 'The text changed after the approval and Article25 is re-checking it. Try again in a minute.' },
+  CHANGED_RECHECKING: { allow: false, message: 'The work item changed after the approval, or Article25 now reads more of it, and it is being checked again automatically. Try again in a few minutes (right after an Article25 update this can take longer). A reviewer can also open it in Article25 and choose "Re-check".' },
   CHANGED_SINCE_DECISION: { allow: false, message: 'The text changed after the last decision. Ask a reviewer to review the current text.' },
 
   SIGNING_NOT_CONFIGURED: { allow: false, message: 'Article25 cannot verify decisions because record signing is not configured. Ask your Jira administrator.' },
@@ -101,12 +103,20 @@ export function verifyDecisionRecord(row, record, signing) {
  * @param {{siteId:string|null, keys:Map, hmacKey:string|null}} s.signing  trusted keys (core/ledger.js)
  * @returns {{ allow: boolean, reason: string, status: string, decisionSeq: number|null }}
  */
-export function evaluateGate({ item, latest, latestHuman, latestRecord, humanRecord, currentFp, inScope, signing, restore = null }) {
+export function evaluateGate({ item, latest, latestHuman, latestRecord, humanRecord, currentFp, inScope, signing, restore = null, truncated = false, unsupported = [] }) {
   const out = (reason, status, decisionSeq = null) => ({ allow: REASONS[reason]?.allow === true, reason: REASONS[reason] ? reason : 'UNKNOWN_STATE', status, decisionSeq });
   // Never treat a partly restored or in-flight restore as authoritative.
   if (restore) return out('RESTORE_INCOMPLETE', 'RESTORE');
   if (!inScope) return out('OUT_OF_SCOPE', 'OUT_OF_SCOPE');
   if (typeof currentFp !== 'string' || !/^[0-9a-f]{64}$/.test(currentFp)) return out('UNKNOWN_STATE', 'UNKNOWN');
+  // The CURRENT text is longer than Article25 checks and shows: no approval, old or new, can cover
+  // what no reviewer could see. Actionable: shorten or split the work item.
+  if (truncated !== false) return out('CONTENT_TOO_LONG', 'TRUNCATED', latest?.seq ?? null);
+  // The CURRENT text contains content that cannot be read as text (images, files, macro settings,
+  // synced or embedded content, unknown node types): the screening, and so any approval, is
+  // incomplete, and its fingerprint cannot see a replaced image. Nothing can pass; fail closed on
+  // anything that is not a clean, empty list.
+  if (!Array.isArray(unsupported) || unsupported.length > 0) return out('CONTENT_UNREADABLE', 'UNREADABLE', latest?.seq ?? null);
 
   // Text edited but not yet re-checked and no decision exists: the check result is for old text.
   if (!latest && item && item.screened_fp && item.screened_fp !== currentFp) return out('CHECK_IN_PROGRESS', 'AWAITING_SCREENING');

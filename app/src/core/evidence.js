@@ -2,6 +2,7 @@
 // text (tolerating case, whitespace runs and straight/curly quote marks) and lies within one source
 // block. Accepted quotes are stored as offsets plus a short redacted excerpt, never as raw text.
 import { sourceOf } from './screening-text.js';
+import { identifierRanges, redactedExcerpt } from './redact.js';
 
 export const MIN_QUOTE_CHARS = 3;
 export const MAX_QUOTE_CHARS = 300;
@@ -67,13 +68,12 @@ export function verifyQuote(text, segments, quote, normalised = normaliseWithMap
   return { ok: false, reason: 'quote_not_found' };
 }
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const PHONE = /(?:\+?\d[\d\s().-]{7,}\d)/g;
-const CARDLIKE = /\b(?:\d[ -]?){13,19}\b/g;
-
-/** Short excerpt for storage/display: truncated and with obvious identifiers redacted (NFR-3). */
-export function excerptOf(text, start, end) {
-  let s = text.slice(start, end);
-  if (s.length > MAX_EXCERPT_CHARS) s = `${s.slice(0, MAX_EXCERPT_CHARS - 1)}…`;
-  return s.replace(EMAIL, '[email]').replace(CARDLIKE, '[number]').replace(PHONE, '[phone]');
+/**
+ * Short excerpt for storage/display (NFR-3): at most MAX_EXCERPT_CHARS, with structured identifiers
+ * (core/redact.js) replaced BEFORE it is cut. Identifiers are located in the whole text (`ranges`,
+ * computed once per screening by the caller), so one that crosses the edge of the quoted span or the
+ * cut is replaced as a whole: no fragment of it is ever stored.
+ */
+export function excerptOf(text, start, end, ranges = identifierRanges(text)) {
+  return redactedExcerpt(text, start, end, MAX_EXCERPT_CHARS, ranges);
 }

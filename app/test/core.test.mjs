@@ -52,7 +52,7 @@ test('normalisation keeps a 1:1 index map (including characters that lowercase t
 });
 test('stored excerpts are truncated and redact obvious identifiers', () => {
   const t = 'Email jane.doe@example.com or call +44 20 7946 0958, card 4111 1111 1111 1111';
-  assert.equal(excerptOf(t, 0, t.length), 'Email [email] or call [phone], card [number]');
+  assert.equal(excerptOf(t, 0, t.length), 'Email [email] or call [phone], card [card]');
   assert.ok(excerptOf('a'.repeat(400), 0, 400).length <= 120);
 });
 
