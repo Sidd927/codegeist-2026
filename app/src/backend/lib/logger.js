@@ -73,7 +73,11 @@ export const log = {
 /** Content-free description of an unexpected error: class, platform code, DB errno, message kind. */
 export function errorFacts(e) {
   const msg = typeof e?.message === 'string' ? e.message : '';
-  const errno = /\b(1\d{3}|[2-9]\d{3})\b/.exec(msg)?.[1];
-  const kind = msg.split(/['"`]/)[0].replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).slice(0, 5).join('_').slice(0, 60);
+  // The database error number only: the driver's own field, or "Error 1054 …" at the very start of the
+  // message. Never a number from elsewhere in the message (it could be part of a value).
+  const errno = Number.isInteger(e?.errno) && e.errno >= 1000 && e.errno <= 9999 ? String(e.errno) : /^\s*Error\s+(1\d{3}|[2-9]\d{3})\b/.exec(msg)?.[1];
+  // Words only: a token holding anything but letters and light punctuation (an email address, a number,
+  // a code, a path) is dropped whole, so no part of an identifier reaches the log as letters.
+  const kind = msg.split(/['"`]/)[0].split(/\s+/).filter((w) => /^[A-Za-z]+[:,.;]?$/.test(w)).map((w) => w.replace(/[^A-Za-z]/g, '')).slice(0, 5).join('_').slice(0, 60);
   return { errName: e?.name, errCode: typeof e?.code === 'string' ? e.code : undefined, errno: errno ? Number(errno) : undefined, errKind: kind || undefined };
 }

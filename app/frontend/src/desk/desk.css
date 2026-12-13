@@ -216,7 +216,6 @@
 .a25-ref { border: 0; background: none; padding: 0 2px; color: var(--a25-index-fg); cursor: pointer; border-radius: 2px; }
 .a25-ref:hover { background: var(--a25-mark-bg-active); }
 .a25-ref:focus-visible { outline: 2px solid var(--ds-border-focused, #4688ec); }
-.a25-block { display: block; }
 
 /* Below 1024 px: Text / Findings tabs; decision zone follows. */
 @media (max-width: 1023px) {
@@ -248,6 +247,8 @@
 /* ---------- M2: inbox rows + summary strip, margin zone ---------- */
 .a25-strip { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--ds-space-100, 8px); max-width: 760px; }
 @media (max-width: 599px) { .a25-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.a25-strip > li { display: flex; } /* every card as tall as the tallest one in its row */
+.a25-strip .a25-stat { height: 100%; justify-content: flex-start; }
 .a25-stat { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; background: none; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--ds-border, #0b120e24); border-radius: var(--ds-border-radius-200, 8px); padding: var(--ds-space-100, 8px) var(--ds-space-150, 12px); }
 .a25-stat:hover { background: var(--ds-background-neutral-subtle-hovered, #0515240f); }
 .a25-stat__value { font: var(--ds-font-heading-medium, 600 20px/24px ui-sans-serif, sans-serif); }
@@ -320,3 +321,15 @@
 .a25-step__text { max-width: 72ch; }
 .a25-tryit { padding-left: var(--ds-space-250, 20px); display: flex; flex-direction: column; gap: var(--ds-space-075, 6px); }
 .a25-tryit__progress { list-style: none; color: var(--ds-text-success, #4c6b1f); display: flex; flex-direction: column; gap: var(--ds-space-050, 4px); }
+
+/* Review header: the automatic check and the human review are two different facts, labelled as such. */
+.a25-review__statuses { display: inline-flex; flex-wrap: wrap; gap: var(--ds-space-150, 12px); align-items: center; }
+.a25-review__status { display: inline-flex; align-items: center; gap: var(--ds-space-050, 4px); }
+
+/* Settings: what needs attention comes first, grouped by who acts. */
+.a25-settings__attention { margin-bottom: var(--ds-space-200, 16px); max-width: 900px; }
+.a25-notices + .a25-notices { margin-top: var(--ds-space-100, 8px); }
+.a25-notices__kind { font-weight: var(--ds-font-weight-semibold, 600); }
+.a25-settings__notices { padding-left: var(--ds-space-250, 20px); display: flex; flex-direction: column; gap: var(--ds-space-050, 4px); }
+.a25-settings__jump { color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.a25-settings__jump:hover { text-decoration: underline; }

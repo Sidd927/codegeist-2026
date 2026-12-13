@@ -8,6 +8,221 @@ const run = (text, ...params) => sql.prepare(text).bindParams(...params).execute
 const one = async (text, ...params) => (await run(text, ...params)).rows?.[0] ?? null;
 const many = async (text, ...params) => (await run(text, ...params)).rows ?? [];
 const placeholders = (n) => Array.from({ length: n }, () => '?').join(', ');
+// ---- full reads, in pages ---------------------------------------------------------------------
+// Forge SQL limits each query to 16 MiB of memory, a 4 MiB response and 5 s for a SELECT
+// (developer.atlassian.com/platform/forge/limits-sql). Whole-table reads of the chain or the decisions
+// break those limits, and a fixed LIMIT silently cut the history short (it was 5,000).
+//
+// Measured on TiDB v8.5.1 with tidb_mem_quota_query = 16 MiB (test/sql/memory-quota.sql-integration.mjs):
+//  - reading rows costs TiDB memory in proportion to their size: ~18.5 KB records were cancelled from
+//    ~300–400 rows per query, also when only LENGTH(record) was selected under ORDER BY … LIMIT
+//    (the projection runs above the limit, on full rows);
+//  - selecting only the primary key of 1,024 rows costs ~35 KB, whatever the row size;
+//  - an aggregate grouped by a NON-unique bucket (seq DIV 16) is computed in the storage coprocessor:
+//    ~25–300 KB for 1,000–2,000 rows of any size. (Grouping by the primary key itself is optimised away
+//    into a full-row read, so buckets are never the bare key.)
+// So each page is chosen in three cheap steps, and only then read:
+//  1. the next WINDOW keys after the cursor (keys only);
+//  2. per-bucket COUNT / MIN / MAX key / SUM of stored bytes / SUM of worst-case response bytes, for
+//     the rows of that window (aggregate in the coprocessor);
+//  3. as many whole buckets as fit the budgets (stored bytes, response bytes, rows), at least one; a
+//     bucket that does not fit alone is read row by row, and a single row that does not fit the
+//     response limit is an explicit error naming it (never skipped).
+// The buckets of one window are used up page by page before the next window is planned. If a size
+// query is ever refused (e.g. an engine that does not push the aggregate down), the window is halved
+// and the step retried, down to one bucket; if a page read is refused although its estimate fitted, it
+// is retried as one bucket, then that bucket row by row. Reads are keyset ranges (index range scans,
+// never OFFSET), so concurrent appends cannot cause gaps or duplicates; `upTo` bounds a read to a head
+// captured before it started.
+export const PAGE = Object.freeze({ window: 1024, bucket: 16, maxRows: 2000, storedBytes: 1024 * 1024, responseBytes: 3 * 1024 * 1024, keysOnly: 5000 });
+/** A row larger than one Forge SQL response can carry: reported, never skipped. */
+export class RowTooLargeError extends Error {
+  constructor(table, key, cause) {
+    super(`a ${table} row is larger than one database response can carry (${JSON.stringify(key)})`, cause ? { cause } : undefined);
+    this.code = 'ROW_TOO_LARGE';
+    this.table = table;
+    this.key = key;
+  }
+}
+// Worst-case response bytes from stored bytes: TEXT that may hold raw control characters becomes up
+// to 6 bytes per stored byte in a JSON response (\u0001); stored JSON (already escaped) at most 2.
+const SIZES = {
+  chain: { stored: 'LENGTH(record)', wire: '2 * LENGTH(record) + 64' },
+  decisions: {
+    stored: "LENGTH(COALESCE(rationale, '')) + LENGTH(conditions) + LENGTH(questions) + LENGTH(signal_set) + LENGTH(COALESCE(detail, '')) + 600",
+    wire: "6 * LENGTH(COALESCE(rationale, '')) + 2 * (LENGTH(conditions) + LENGTH(questions) + LENGTH(signal_set) + LENGTH(COALESCE(detail, ''))) + 800",
+  },
+};
+/**
+ * The plan for one table. `keys` are its primary-key columns in order: ['seq'] or ['issue_id', 'seq'];
+ * the last key is numeric. Key tuples are compared with the same order the database uses (ASCII
+ * digits and letters only: issue ids are numeric strings, so binary and JS string order agree).
+ */
+function keyset(keys) {
+  const last = keys.at(-1);
+  const after = (k) => (keys.length === 1
+    ? { sql: `${last} > ?`, params: [k[0]] }
+    : { sql: `(${keys[0]} > ? OR (${keys[0]} = ? AND ${last} > ?))`, params: [k[0], k[0], k[1]] });
+  const upTo = (k) => (keys.length === 1
+    ? { sql: `${last} <= ?`, params: [k[0]] }
+    : { sql: `(${keys[0]} < ? OR (${keys[0]} = ? AND ${last} <= ?))`, params: [k[0], k[0], k[1]] });
+  const eq = (k) => (keys.length === 1 ? { sql: `${last} = ?`, params: [k[0]] } : { sql: `${keys[0]} = ? AND ${last} = ?`, params: [k[0], k[1]] });
+  const order = keys.map((c) => `${c} ASC`).join(', ');
+  const tuple = (row) => keys.map((c) => (c === last ? Number(row[c]) : String(row[c])));
+  return { after, upTo, eq, order, tuple };
+}
+const cmp = (a, b) => {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] < b[i]) return -1;
+    if (a[i] > b[i]) return 1;
+  }
+  return 0;
+};
+/** Text of a database error, including Forge SQL's `suggestion` and `context` fields. */
+const errorText = (e) => {
+  let ctx = '';
+  try {
+    ctx = e?.context ? JSON.stringify(e.context) : '';
+  } catch {
+    ctx = '';
+  }
+  return `${e?.code ?? ''} ${e?.message ?? e ?? ''} ${e?.suggestion ?? ''} ${ctx}`;
+};
+/** The engine refused the query for its size (memory quota, response size or time), not a fault. */
+const isRefusal = (e) => /memory|too large|size limit|exceed|time ?out|timed out|execution time|interrupted|\b(?:3024|8175|1317)\b/i.test(errorText(e));
+async function halving(fn, size, min) {
+  for (let n = size; ; n = Math.max(min, Math.floor(n / 2))) {
+    try {
+      return await fn(n);
+    } catch (e) {
+      // Only a refused (resource) query is retried smaller; a malformed statement is a bug, not a size.
+      if (n <= min || e instanceof RowTooLargeError || /syntax/i.test(String(e?.message))) throw e;
+    }
+  }
+}
+/**
+ * Every row of `table` (optionally only up to the key tuple `upTo`), in key order, read in pages that
+ * stay within Forge SQL's memory and response limits whatever the rows hold.
+ */
+export async function pagedRead({ table, keys, select = '*', upTo = null, after = null }) {
+  const K = keyset(keys);
+  const size = SIZES[table];
+  const last = keys.at(-1);
+  const bucket = keys.length === 1 ? `${last} DIV ${PAGE.bucket}` : `${keys[0]}, ${last} DIV ${PAGE.bucket}`;
+  const where = (parts) => {
+    const p = parts.filter(Boolean);
+    return { sql: p.length ? `WHERE ${p.map((x) => x.sql).join(' AND ')}` : '', params: p.flatMap((x) => x.params) };
+  };
+  const bound = upTo ? K.upTo(upTo) : null;
+  const out = [];
+  let cursor = after;
+  let groups = []; // planned buckets after the cursor, in key order (from one window, used up page by page)
+  let single = false; // a page of this window was refused: read its remaining buckets one at a time
+  let refusedBucket = null; // a one-bucket page that was refused: read that bucket row by row
+  /** Steps 1 and 2: the buckets of the next window of keys, with their sizes. */
+  const plan = () => halving(async (windowSize) => {
+    const w = where([cursor && K.after(cursor), bound]);
+    const ks = await many(`SELECT ${keys.join(', ')} FROM ${table} ${w.sql} ORDER BY ${K.order} LIMIT ${windowSize}`, ...w.params);
+    if (!ks.length) return [];
+    const r = where([cursor && K.after(cursor), K.upTo(K.tuple(ks.at(-1)))]);
+    const rows = await many(
+      `SELECT ${keys.length === 2 ? `${keys[0]} AS k1, ` : ''}MIN(${last}) AS lo, MAX(${last}) AS hi, COUNT(*) AS n, SUM(${size.stored}) AS stored_bytes, SUM(${size.wire}) AS wire_bytes
+       FROM ${table} ${r.sql} GROUP BY ${bucket}`,
+      ...r.params,
+    );
+    const k = (g, c) => (keys.length === 2 ? [String(g.k1), Number(c)] : [Number(c)]);
+    return rows.map((g) => ({ lo: k(g, g.lo), hi: k(g, g.hi), n: Number(g.n), stored: Number(g.stored_bytes), wire: Number(g.wire_bytes) })).sort((x, y) => cmp(x.lo, y.lo));
+  }, PAGE.window, PAGE.bucket);
+  /** A bucket that does not fit one page: its rows one at a time, each read by its exact key. */
+  async function rowByRow(g) {
+    for (let c = cursor; ;) {
+      const next = where([c && K.after(c), K.upTo(g.hi)]);
+      const [k] = await many(`SELECT ${keys.join(', ')} FROM ${table} ${next.sql} ORDER BY ${K.order} LIMIT 1`, ...next.params);
+      if (!k) return;
+      const key = K.tuple(k);
+      const exact = where([K.eq(key)]);
+      let row;
+      try {
+        [row] = await many(`SELECT ${select} FROM ${table} ${exact.sql}`, ...exact.params);
+      } catch (e) {
+        // Only a refusal makes the row "too large"; any other failure (a dropped connection) is itself.
+        throw isRefusal(e) ? new RowTooLargeError(table, key, e) : e;
+      }
+      if (row) out.push(row); // (append-only tables: a key that was just listed still exists)
+      c = key;
+    }
+  }
+  for (;;) {
+    if (!groups.length) {
+      groups = await plan();
+      single = false;
+    }
+    if (!groups.length) return out;
+    // Step 3: whole buckets within the budgets (always at least one).
+    let take = 0;
+    let rows = 0;
+    let stored = 0;
+    let wire = 0;
+    for (const g of groups) {
+      if (take > 0 && (single || rows + g.n > PAGE.maxRows || stored + g.stored > PAGE.storedBytes || wire + g.wire > PAGE.responseBytes)) break;
+      rows += g.n;
+      stored += g.stored;
+      wire += g.wire;
+      take++;
+    }
+    const first = groups[0];
+    if (take === 1 && (first === refusedBucket || (first.n > 1 && (first.stored > PAGE.storedBytes || first.wire > PAGE.responseBytes)))) {
+      await rowByRow(first);
+      cursor = first.hi;
+      groups = groups.slice(1);
+      continue;
+    }
+    const pageEnd = groups[take - 1].hi;
+    const q = where([cursor && K.after(cursor), K.upTo(pageEnd)]);
+    let page;
+    try {
+      page = await many(`SELECT ${select} FROM ${table} ${q.sql} ORDER BY ${K.order}`, ...q.params);
+    } catch (e) {
+      if (/syntax/i.test(String(e?.message))) throw e;
+      // Refused although the estimate fitted (the engine counted more than estimated): retry smaller,
+      // first one bucket per page for the rest of this window, then a refused bucket row by row.
+      if (take > 1) single = true;
+      else refusedBucket = first;
+      continue;
+    }
+    out.push(...page);
+    cursor = pageEnd;
+    groups = groups.slice(take);
+  }
+}
+/** Keys-only reads (tiny rows): plain keyset pages. */
+async function pagedKeys({ table, keys, select }) {
+  const K = keyset(keys);
+  const out = [];
+  for (let cursor = null; ;) {
+    const w = cursor ? K.after(cursor) : null;
+    const rows = await many(`SELECT ${select} FROM ${table} ${w ? `WHERE ${w.sql}` : ''} ORDER BY ${K.order} LIMIT ${PAGE.keysOnly}`, ...(w ? w.params : []));
+    out.push(...rows);
+    if (rows.length < PAGE.keysOnly) return out;
+    cursor = K.tuple(rows.at(-1));
+  }
+}
+/** Small, bounded rows (assignments, settings: < 1 KB each): plain keyset pages of 1,000. */
+async function pagedSmall({ table, keys, select }) {
+  const K = keyset(keys);
+  const out = [];
+  for (let cursor = null; ;) {
+    const w = cursor ? K.after(cursor) : null;
+    const rows = await many(`SELECT ${select} FROM ${table} ${w ? `WHERE ${w.sql}` : ''} ORDER BY ${K.order} LIMIT 1000`, ...(w ? w.params : []));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+    cursor = K.tuple(rows.at(-1));
+  }
+}
+/** Every signed record in chain order (no cap: see PAGE), optionally only those with afterSeq < seq ≤ upToSeq. */
+const allChainRecords = async ({ upToSeq = null, afterSeq = null } = {}) => (await pagedRead({
+  table: 'chain', keys: ['seq'], select: 'seq, record', upTo: upToSeq === null ? null : [Number(upToSeq)], after: afterSeq === null ? null : [Number(afterSeq)],
+})).map((r) => JSON.parse(r.record));
 
 export const SCREENING_STATES = Object.freeze({ QUEUED: 'QUEUED', SCREENING: 'SCREENING', SCREENED: 'SCREENED', FAILED: 'SCREENING_FAILED' });
 
@@ -131,6 +346,12 @@ export const workItems = {
     await run('UPDATE work_items SET updated_at = ? WHERE issue_id = ?', now, issueId);
   },
 
+  /** Queue a re-check only if the row is still SCREENED (idempotent; concurrent events win). */
+  async queueIfScreened({ issueId, now }) {
+    const r = await run("UPDATE work_items SET state = 'QUEUED', request_seq = request_seq + 1, updated_at = ? WHERE issue_id = ? AND state = 'SCREENED'", now, issueId);
+    return affected(r) === 1;
+  },
+
   countByState: () => many('SELECT state, COUNT(*) AS n FROM work_items GROUP BY state'),
 
   async remove(issueId) {
@@ -160,6 +381,8 @@ export const screenings = {
   async removeForIssue(issueId) {
     await run('DELETE FROM screenings WHERE issue_id = ?', issueId);
   },
+  /** Was this exact text (fingerprint) screened by the current text extraction? */
+  hasCurrentExtraction: async ({ issueId, fp, prefix }) => Boolean(await one('SELECT 1 AS ok FROM screenings WHERE issue_id = ? AND fp = ? AND pipeline_version LIKE ? LIMIT 1', issueId, fp, `${prefix}%`)),
 };
 
 export const usage = {
@@ -169,6 +392,10 @@ export const usage = {
     const r = await run('UPDATE usage_daily SET llm_calls = llm_calls + 1 WHERE day = ? AND llm_calls < ?', day, budget);
     return affected(r) === 1;
   },
+  /** Give back one reserved call (a call that failed fast, without using the model). Never below 0. */
+  async releaseAiCall({ day }) {
+    await run('UPDATE usage_daily SET llm_calls = llm_calls - 1 WHERE day = ? AND llm_calls > 0', day);
+  },
   async record({ day, fallback, tokensIn = 0, tokensOut = 0 }) {
     await run('INSERT IGNORE INTO usage_daily (day) VALUES (?)', day);
     await run('UPDATE usage_daily SET screenings = screenings + 1, fallbacks = fallbacks + ?, tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE day = ?', fallback ? 1 : 0, tokensIn, tokensOut, day);
@@ -176,17 +403,23 @@ export const usage = {
   get: (day) => one('SELECT * FROM usage_daily WHERE day = ?', day),
 };
 
-/** Hard AI spend cap in micro-USD, enforced atomically (reserve worst case first, then settle). */
+/**
+ * Hard AI spend cap in micro-USD, enforced atomically (reserve worst case first, then settle).
+ * Scope 'total' is every AI call; scope 'background' additionally counts background (migration)
+ * calls against their own, smaller cap (services/screening.js).
+ */
+const SPEND_SCOPES = new Set(['total', 'background']);
+const scopeOf = (s) => (SPEND_SCOPES.has(s) ? s : 'total');
 export const spend = {
-  async reserve({ micros, capMicros }) {
-    await run("INSERT IGNORE INTO ai_spend (scope) VALUES ('total')");
-    const r = await run("UPDATE ai_spend SET micros = micros + ?, calls = calls + 1 WHERE scope = 'total' AND micros + ? <= ?", micros, micros, capMicros);
+  async reserve({ micros, capMicros, scope = 'total' }) {
+    await run('INSERT IGNORE INTO ai_spend (scope) VALUES (?)', scopeOf(scope));
+    const r = await run('UPDATE ai_spend SET micros = micros + ?, calls = calls + 1 WHERE scope = ? AND micros + ? <= ?', micros, scopeOf(scope), micros, capMicros);
     return affected(r) === 1;
   },
-  async adjust({ deltaMicros }) {
-    if (deltaMicros) await run("UPDATE ai_spend SET micros = GREATEST(0, micros + ?) WHERE scope = 'total'", deltaMicros);
+  async adjust({ deltaMicros, scope = 'total' }) {
+    if (deltaMicros) await run('UPDATE ai_spend SET micros = GREATEST(0, micros + ?) WHERE scope = ?', deltaMicros, scopeOf(scope));
   },
-  get: () => one("SELECT micros, calls FROM ai_spend WHERE scope = 'total'"),
+  get: (scope = 'total') => one('SELECT micros, calls FROM ai_spend WHERE scope = ?', scopeOf(scope)),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -248,7 +481,19 @@ export const chain = {
     const r = await one('SELECT seq, record FROM chain WHERE decision_id = ?', decisionId);
     return r ? { seq: Number(r.seq), record: JSON.parse(r.record) } : null;
   },
-  all: async (limit = 5000) => (await many(`SELECT record FROM chain ORDER BY seq ASC LIMIT ${Number(limit) | 0}`)).map((r) => JSON.parse(r.record)),
+  /** The WHOLE chain, in order. (Was capped at 5,000 records, which made a longer valid history look
+   *  truncated: verify, key attestation, export and restore all read it.) */
+  all: allChainRecords,
+  /**
+   * The highest seq of a legacy (v2, HMAC) record after `afterSeq`, or null. One aggregate row, evaluated
+   * in the storage layer (a filtered scan, no rows returned). Records are stored as JSON.stringify
+   * output (no spaces), so the field is `"v":2,` or, if a restored record put it last, `"v":2}`; text
+   * inside a record can never produce either (quotes in values are stored escaped as \").
+   */
+  lastLegacySeq: async ({ afterSeq = 0 } = {}) => {
+    const r = await one(`SELECT MAX(seq) AS m FROM chain WHERE seq > ? AND (record LIKE '%"v":2,%' OR record LIKE '%"v":2}%')`, Number(afterSeq));
+    return r?.m === null || r?.m === undefined ? null : Number(r.m);
+  },
   /** Records for a set of decisions (one statement; used by the workspace history). */
   forDecisions: async (ids) => {
     const clean = ids.filter((x) => /^[0-9a-f]{64}$/.test(String(x))).slice(0, 200);
@@ -440,10 +685,10 @@ export const storeCounts = () => one('SELECT (SELECT COUNT(*) FROM decisions) AS
 
 /** Full export reads (ordered). */
 export const exportReads = {
-  chain: async () => (await many('SELECT seq, record FROM chain ORDER BY seq ASC')).map((r) => JSON.parse(r.record)),
-  decisions: async () => (await many('SELECT * FROM decisions ORDER BY issue_id ASC, seq ASC')).map(parseDecision),
-  assignments: async () => (await many('SELECT * FROM assignments ORDER BY issue_id ASC, seq ASC')).map(parseAssignment),
-  settings: async () => many('SELECT setting, seq, value, changed_by, changed_at, request_id, note FROM settings_events ORDER BY setting ASC, seq ASC'),
+  chain: allChainRecords,
+  decisions: async () => (await pagedRead({ table: 'decisions', keys: ['issue_id', 'seq'] })).map(parseDecision),
+  assignments: async () => (await pagedSmall({ table: 'assignments', keys: ['issue_id', 'seq'], select: '*' })).map(parseAssignment),
+  settings: async () => pagedSmall({ table: 'settings_events', keys: ['setting', 'seq'], select: 'setting, seq, value, changed_by, changed_at, request_id, note' }),
 };
 
 /**
@@ -459,7 +704,7 @@ async function insertIgnoreBatch(table, cols, rows, valuesOf) {
 /** What an earlier (partial) restore round already wrote: decision keys and chain positions. */
 export const restoreReads = {
   async present() {
-    const [d, c] = await Promise.all([many('SELECT issue_id, seq FROM decisions'), many('SELECT seq FROM chain')]);
+    const [d, c] = await Promise.all([pagedKeys({ table: 'decisions', keys: ['issue_id', 'seq'], select: 'issue_id, seq' }), pagedKeys({ table: 'chain', keys: ['seq'], select: 'seq' })]);
     return { decisions: new Set(d.map((r) => `${r.issue_id}#${Number(r.seq)}`)), chain: new Set(c.map((r) => Number(r.seq))) };
   },
 };
@@ -477,6 +722,67 @@ export const restoreWrites = {
     ),
   assignments: (rows) => insertIgnoreBatch('assignments', ['issue_id', 'seq', 'assignee', 'assigned_by', 'assigned_at', 'request_id'], rows, (a) => [a.issue_id, a.seq, a.assignee ?? null, a.assigned_by, a.assigned_at, a.request_id]),
   settings: (rows) => insertIgnoreBatch('settings_events', ['setting', 'seq', 'value', 'changed_by', 'changed_at', 'request_id', 'note'], rows, (x) => [x.setting, x.seq, x.value, x.changed_by, x.changed_at, x.request_id, x.note ?? null]),
+};
+
+/** Circuit breaker for background AI calls (schema v017). One row per scope. */
+export const aiBreaker = {
+  get: async (scope) => {
+    const r = await one('SELECT failures, until_at FROM ai_breaker WHERE scope = ?', scope);
+    return r ? { failures: Number(r.failures), untilAt: Number(r.until_at) } : { failures: 0, untilAt: 0 };
+  },
+  async set({ scope, failures, untilAt, now }) {
+    await run('INSERT INTO ai_breaker (scope, failures, until_at, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE failures = VALUES(failures), until_at = VALUES(until_at), updated_at = VALUES(updated_at)', scope, failures, untilAt, now);
+  },
+};
+
+/** Text-extraction migration state per work item (schema v016; services/screening.js). */
+const MIGRATION_COLUMNS = 'issue_id, text_version, state, fp, confirmed_fp, attempts, ai_failures, next_at, updated_at';
+const parseMigration = (r) => r && { issue_id: String(r.issue_id), text_version: r.text_version, state: r.state, fp: r.fp ?? null, confirmed_fp: r.confirmed_fp ?? null, attempts: Number(r.attempts), ai_failures: Number(r.ai_failures ?? 0), next_at: Number(r.next_at), updated_at: Number(r.updated_at) };
+export const textMigration = {
+  /**
+   * Screened work items whose result came from an older extraction and that still need probing (no
+   * row yet, or a probe retry that is due); work items with decisions first, then oldest first.
+   */
+  probeCandidates: async ({ currentPrefix, textVersion, projects = [], now, limit }) =>
+    many(
+      `SELECT w.issue_id, w.issue_key, w.project_key, w.screened_fp, m.attempts AS m_attempts FROM work_items w
+       JOIN screenings s ON s.screening_id = w.screening_id
+       LEFT JOIN text_migration m ON m.issue_id = w.issue_id AND m.text_version = ?
+       LEFT JOIN (SELECT DISTINCT issue_id FROM decisions) d ON d.issue_id = w.issue_id
+       WHERE w.state = 'SCREENED' AND s.pipeline_version NOT LIKE ?
+         AND (m.issue_id IS NULL OR (m.state = 'probe_retry' AND m.next_at <= ?))${projects.length ? ` AND w.project_key IN (${placeholders(projects.length)})` : ''}
+       ORDER BY CASE WHEN d.issue_id IS NULL THEN 1 ELSE 0 END ASC, w.updated_at ASC LIMIT ${Number(limit) | 0}`,
+      textVersion, `${currentPrefix}%`, now, ...projects,
+    ).then((rows) => rows.map((r) => ({ issue_id: String(r.issue_id), issue_key: r.issue_key, project_key: r.project_key, screened_fp: r.screened_fp, attempts: Number(r.m_attempts ?? 0) }))),
+  /** Owed background work in the given states that is due, oldest first (only idle work items). */
+  due: async ({ textVersion, states, now, limit }) =>
+    (await many(
+      `SELECT m.issue_id, m.text_version, m.state, m.fp, m.confirmed_fp, m.attempts, m.ai_failures, m.next_at, m.updated_at FROM text_migration m
+       JOIN work_items w ON w.issue_id = m.issue_id AND w.state = 'SCREENED'
+       WHERE m.text_version = ? AND m.state IN (${placeholders(states.length)}) AND m.next_at <= ?
+       ORDER BY m.next_at ASC LIMIT ${Number(limit) | 0}`,
+      textVersion, ...states, now,
+    )).map(parseMigration),
+  get: async ({ issueId, textVersion }) => parseMigration(await one(`SELECT ${MIGRATION_COLUMNS} FROM text_migration WHERE issue_id = ? AND text_version = ?`, issueId, textVersion)),
+  /** Rows per state (Settings). */
+  counts: async ({ textVersion }) => Object.fromEntries((await many('SELECT state, COUNT(*) AS n FROM text_migration WHERE text_version = ? GROUP BY state', textVersion)).map((r) => [r.state, Number(r.n)])),
+  /** Insert or replace the row (one statement). `confirmed_fp` is kept once set (evidence). */
+  async put({ issueId, textVersion, state, fp = null, confirmedFp = null, attempts = 0, nextAt = 0, now }) {
+    await run(
+      `INSERT INTO text_migration (issue_id, text_version, state, fp, confirmed_fp, attempts, next_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE state = VALUES(state), fp = VALUES(fp), confirmed_fp = COALESCE(confirmed_fp, VALUES(confirmed_fp)), attempts = VALUES(attempts), next_at = VALUES(next_at), updated_at = VALUES(updated_at)`,
+      issueId, textVersion, state, fp, confirmedFp, attempts, nextAt, now,
+    );
+  },
+  /** Update an EXISTING row only (work items that were never part of a migration get no row).
+   *  `confirmed_fp` is only ever set (when still empty), never changed. */
+  async update({ issueId, textVersion, state, fp, confirmedFp = null, attempts, aiFailures = 0, nextAt, now }) {
+    const r = await run('UPDATE text_migration SET state = ?, fp = ?, confirmed_fp = COALESCE(confirmed_fp, ?), attempts = ?, ai_failures = ?, next_at = ?, updated_at = ? WHERE issue_id = ? AND text_version = ?', state, fp, confirmedFp, attempts, aiFailures, nextAt, now, issueId, textVersion);
+    return affected(r) === 1;
+  },
+  async removeForIssue(issueId) {
+    await run('DELETE FROM text_migration WHERE issue_id = ?', issueId);
+  },
 };
 
 /** Retention: delete gate events older than `before` (bounded batch). */

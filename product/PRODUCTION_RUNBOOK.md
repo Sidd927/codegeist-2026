@@ -13,7 +13,7 @@ Run everything from `app/` with Node 24 (`export PATH=/opt/homebrew/opt/node@24/
 ## 0. Preconditions (check before anything else)
 | Check | How | Must be |
 |---|---|---|
-| Release commit | `git log -1` on the branch you will merge | Tagged, CI green (lint incl. the permission-freeze guard, 204 backend, 89 UI, 24 contrast, build, budgets) |
+| Release commit | `git log -1` on the branch you will merge | Tagged, CI green (lint incl. the permission-freeze guard, 411 backend, 136 UI, 30 contrast, build, budgets) |
 | Scopes frozen | `manifest.yml` → `permissions.scopes` | Exactly `read:jira-work`, `read:jira-user`, `read:workflow:jira`; plus the `llm` module (decision: [AI_PRODUCTION_DECISION.md](AI_PRODUCTION_DECISION.md)) |
 | Scope freeze date | Calendar; [PERMISSIONS_MATRIX.md](PERMISSIONS_MATRIX.md) §5 | **On or before Fri 4 Dec 2026.** Scope changes after judges install force re-consent |
 | Privacy policy URL | [`docs/privacy-policy.md`](../docs/privacy-policy.md), published by you | A public URL (Sharing requires one) **[YOU]** |
@@ -43,7 +43,7 @@ forge variables set --encrypt -e production A25_RECORD_SIGNING_KEY "$(node -e "p
 
 Do **not** set `A25_SIGNING_KEY` (legacy HMAC) in production: there are no legacy records there.
 
-**1.2 Pin the fingerprint [YOU].** After the first install, open *Settings → Decision record and recovery*. Copy the key fingerprint into your password manager or audit file. This is what auditors pin with `verify-archive.mjs --fingerprint`.
+**1.2 Pin the fingerprint [YOU].** After the first install, open *Settings → Decision record and recovery*. Copy the key fingerprint **and the site ID** into your password manager or audit file. Auditors pin both: `verify-archive.mjs --fingerprint "<fingerprint>" --site <site ID>` (one record key signs every installation, so the fingerprint alone does not identify the site; see `docs/VERIFY_ARCHIVE.md`).
 
 **1.3 AI.** **Decided: hybrid with a hard cap** (memo §6, option A). Use the commands under "Hybrid" below, with the cap you name. The rules-only commands are kept for reference. Rules-only:
 
@@ -130,7 +130,11 @@ The link is a sharing link, not a Marketplace listing: anyone who has it can ins
 | Logs | `forge logs -e production --since 30m` shows no `resolver.failed` except `SETTING_UP` in the first minute |
 
 ## 5. Monitoring during judging (5 Jan – 3 Feb 2027)
-- Daily: `forge logs -e production --since 24h` and grep for `resolver.failed|gate.error|migrations.failed`. The logs are content-free by design.
+- Daily: `forge logs -e production --since 24h` and grep for `resolver.failed|gate.error|migrations.failed|reconcile.failed|trigger.lost|trigger.expiring|rescreen.gave_up|ai.call_failed`. The logs are content-free by design.
+  - `reconcile.step_failed` names the failed maintenance step in `reason`; the other steps still ran. Repeated failures of the same step need a look.
+  - `trigger.deferred` right after an install or upgrade is expected (the event waited for the schema). `trigger.lost` means an event could not even be deferred; its work item is screened again at its next edit or by the reconciler.
+  - Settings → Privacy checks → *Needs attention* shows the same conditions for each site, and says which ones recover by themselves ([OPERATIONS_VALIDATION.md](../docs/OPERATIONS_VALIDATION.md)).
+  - `errCode: ROW_TOO_LARGE` on `verifyLedger` or `exportArchive` means one stored row is larger than one Forge SQL response can carry. Article25 never writes such a row, so treat it as tampering with the database or a bug: verification and export stop rather than skip the row, and the gate keeps judging each work item from its own records.
 - Weekly: the developer console's installations and invocation errors.
 - If AI is on: watch `costMicros` in the logs, and the *AI spending limit* line in each site's Settings ("$x of $5.00 used"). When a site reaches the cap, its checks continue rule-based, labelled *The AI spending limit for this installation is reached.*
 

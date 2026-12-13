@@ -1,6 +1,15 @@
 // AI extraction contract: prompt, tool schema and a strict validator. The model only proposes
 // signals with verbatim quotes; it never sets an outcome. Anything that does not validate is
 // dropped and counted, never repaired or guessed.
+//
+// Privacy (Stage B): this validator is the one entry point for BOTH the AI's output and the rule-based
+// extractor's, so it is where model-written free text is redacted (core/redact.js): recipient names,
+// transfer destinations, retention periods, purpose descriptions and open questions keep their words
+// but lose structured identifiers (emails, phone, card and other long numbers, IP addresses). Evidence
+// quotes are NOT redacted here: they must match the text verbatim to be verified, and are then stored
+// only as offsets plus a redacted excerpt (extraction/verify.js). `data_subjects` is still accepted from
+// the model (the tool contract is unchanged) but not kept: it was AI free text that nothing used.
+import { redactIdentifiers } from '../redact.js';
 
 export const EXTRACTOR_VERSION = 'x2'; // x2: concise-output instructions, larger output budget (M2 live finding)
 
@@ -11,7 +20,7 @@ export const CHANGE_TYPES = ['new_processing', 'change_existing', 'bug_fix', 're
 export const QUESTION_TOPICS = ['third_party', 'transfer', 'sensitive', 'purpose', 'retention', 'other'];
 const BASIS = ['explicit', 'implied'];
 
-const LIMITS = { items: 12, quote: 300, name: 80, text: 200, subjects: 8 };
+const LIMITS = { items: 12, quote: 300, name: 80, text: 200 };
 
 export const SYSTEM_PROMPT = `You extract privacy-relevant signals from a software work item. You do NOT decide legal outcomes, risk levels or approval.
 Rules:
@@ -54,6 +63,11 @@ export const TOOL = {
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const str = (x, max) => (typeof x === 'string' && x.trim() && x.length <= max ? x.trim() : null);
+/** Model-written free text: validated against its limit as before, then redacted (a marker can make it a few characters longer). */
+const text = (x, max) => {
+  const v = str(x, max);
+  return v === null ? null : redactIdentifiers(v);
+};
 
 /**
  * Validate raw tool arguments. Never throws.
@@ -61,7 +75,7 @@ const str = (x, max) => (typeof x === 'string' && x.trim() && x.length <= max ? 
  */
 export function validateExtraction(raw) {
   const dropped = [];
-  const empty = { categories: [], criteria: [], recipients: [], transfers: [], retention: [], purposes: [], negations: [], dataSubjects: [], openQuestions: [], changeType: 'unclear' };
+  const empty = { categories: [], criteria: [], recipients: [], transfers: [], retention: [], purposes: [], negations: [], openQuestions: [], changeType: 'unclear' };
   if (!isObj(raw)) return { malformed: true, signals: empty, dropped: [{ list: '*', reason: 'not_an_object' }] };
   for (const req of ['categories', 'criteria', 'recipients', 'transfers', 'open_questions', 'change_type']) {
     if (!(req in raw)) return { malformed: true, signals: empty, dropped: [{ list: req, reason: 'required_field_missing' }] };
@@ -88,13 +102,12 @@ export function validateExtraction(raw) {
   const signals = {
     categories: list('categories', (i) => (!CATEGORIES.includes(i.value) ? 'unknown_enum' : !BASIS.includes(i.basis) ? 'invalid_basis' : !quote(i) ? 'quote_missing' : { value: i.value, basis: i.basis, quote: quote(i) })),
     criteria: list('criteria', (i) => (!CRITERIA.includes(i.value) ? 'unknown_enum' : !quote(i) ? 'quote_missing' : { value: i.value, quote: quote(i) })),
-    recipients: list('recipients', (i) => (!str(i.name, LIMITS.name) ? 'invalid_name' : typeof i.external !== 'boolean' ? 'invalid_external' : !quote(i) ? 'quote_missing' : { name: str(i.name, LIMITS.name), external: i.external, quote: quote(i) })),
-    transfers: list('transfers', (i) => (!str(i.destination, LIMITS.name) ? 'invalid_destination' : !quote(i) ? 'quote_missing' : { destination: str(i.destination, LIMITS.name), quote: quote(i) })),
-    retention: list('retention', (i) => (!quote(i) ? 'quote_missing' : { period: str(i.period, LIMITS.name), quote: quote(i) })),
-    purposes: list('purposes', (i) => (!str(i.description, LIMITS.text) ? 'invalid_description' : !quote(i) ? 'quote_missing' : { description: str(i.description, LIMITS.text), quote: quote(i) })),
+    recipients: list('recipients', (i) => (!str(i.name, LIMITS.name) ? 'invalid_name' : typeof i.external !== 'boolean' ? 'invalid_external' : !quote(i) ? 'quote_missing' : { name: text(i.name, LIMITS.name), external: i.external, quote: quote(i) })),
+    transfers: list('transfers', (i) => (!str(i.destination, LIMITS.name) ? 'invalid_destination' : !quote(i) ? 'quote_missing' : { destination: text(i.destination, LIMITS.name), quote: quote(i) })),
+    retention: list('retention', (i) => (!quote(i) ? 'quote_missing' : { period: text(i.period, LIMITS.name), quote: quote(i) })),
+    purposes: list('purposes', (i) => (!str(i.description, LIMITS.text) ? 'invalid_description' : !quote(i) ? 'quote_missing' : { description: text(i.description, LIMITS.text), quote: quote(i) })),
     negations: list('no_personal_data_statement', (i) => (!quote(i) ? 'quote_missing' : { quote: quote(i) })),
-    dataSubjects: Array.isArray(raw.data_subjects) ? raw.data_subjects.map((s) => str(s, LIMITS.name)).filter(Boolean).slice(0, LIMITS.subjects) : [],
-    openQuestions: list('open_questions', (i) => (!str(i.question, LIMITS.text) ? 'invalid_question' : !QUESTION_TOPICS.includes(i.topic) ? 'unknown_enum' : { question: str(i.question, LIMITS.text), topic: i.topic })),
+    openQuestions: list('open_questions', (i) => (!str(i.question, LIMITS.text) ? 'invalid_question' : !QUESTION_TOPICS.includes(i.topic) ? 'unknown_enum' : { question: text(i.question, LIMITS.text), topic: i.topic })),
     changeType: CHANGE_TYPES.includes(raw.change_type) ? raw.change_type : 'unclear',
   };
   if (!CHANGE_TYPES.includes(raw.change_type)) dropped.push({ list: 'change_type', reason: 'unknown_enum' });

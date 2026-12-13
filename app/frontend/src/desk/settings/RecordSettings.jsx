@@ -53,12 +53,19 @@ function Keys({ status, onChanged, client }) {
             <dd className="a25-mono a25-small">{status.currentKey.fingerprint}</dd>
           </div>
         ) : null}
+        {status.siteId ? (
+          <div className="a25-record__fp">
+            <dt>{R.siteId}</dt>
+            <dd className="a25-mono a25-small">{status.siteId}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>{R.legacyKey}</dt>
           <dd>{status.legacyKey ? R.present : R.absent}</dd>
         </div>
       </dl>
       {status.currentKey ? <p className="a25-subtlest a25-small">{R.fingerprintHint}</p> : null}
+      {status.currentKey && status.siteId ? <p className="a25-subtlest a25-small">{R.siteIdHint}</p> : null}
       {status.keys.length > 1 ? (
         <>
           <h4 className="a25-small a25-subtle">{R.keysTitle}</h4>
@@ -69,6 +76,8 @@ function Keys({ status, onChanged, client }) {
                 <Lozenge appearance={k.trusted ? 'success' : 'removed'}>{k.trusted ? R.keyTrusted : R.keyUntrusted}</Lozenge>
                 {k.current ? <span className="a25-subtle"> · {R.keyCurrent}</span> : null}
                 {k.trusted && !k.current && k.endorsedByPredecessor !== null ? <span className="a25-subtle"> · {k.endorsedByPredecessor ? R.keyHandover : R.keyNoHandover}</span> : null}
+                {/* To verify an archive exported before a key rotation, auditors pin that key's fingerprint. */}
+                <span className="a25-block a25-mono a25-subtlest">{R.keyFingerprint(k.fingerprint)}</span>
               </li>
             ))}
           </ul>
@@ -275,7 +284,7 @@ function Restore({ status, onChanged, client }) {
       const r = await client.confirmRestore({ transferId: verify.transferId, chunks: verify.chunks, token: verify.token });
       await onChanged();
       setStage('done');
-      setMsg({ tone: r.outcome === 'restored_mismatch' ? 'error' : 'ok', text: R.restoreOutcome[r.outcome] ?? r.outcome });
+      setMsg({ tone: r.outcome === 'restored_mismatch' || r.rescreenPending ? 'error' : 'ok', text: [R.restoreOutcome[r.outcome] ?? r.outcome, r.rescreenPending ? R.rescreenPending : null].filter(Boolean).join(' ') });
     } catch (e) {
       setStage('idle');
       setVerify(null);
@@ -291,6 +300,11 @@ function Restore({ status, onChanged, client }) {
       {lastRestoreFailed ? (
         <SectionMessage appearance="error" title={R.restoreIncompleteTitle}>
           <p>{R.restoreIncompleteBody}</p>
+        </SectionMessage>
+      ) : null}
+      {status.rescreenPending && !lastRestoreFailed ? (
+        <SectionMessage appearance="warning">
+          <p>{R.rescreenPending}</p>
         </SectionMessage>
       ) : null}
       {!empty && !lastRestoreFailed ? (

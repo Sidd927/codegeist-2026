@@ -93,6 +93,99 @@ test('upgrade from legacy HMAC records: history is attested once, new records co
   assert.ok(out.lines.some((l) => /verified by checkpoint/.test(l)));
 });
 
+test('legacy key configured: once the prefix is attested, later ensureKeys calls do not read the whole chain', async () => {
+  const w = await world({ recordKey: null });
+  await w.screen(10001);
+  await decision(w, REV1, 'SHOP-1', APPROVE); // a legacy v2 record
+  const settings = { ...w.settings, recordKey: RECORD_KEY };
+  w.fake.counters.chainReads = 0;
+  await w.ledgerFor({ settings }).ensureKeys();
+  assert.equal(w.fake.cps.filter((c) => c.purpose === 'attestation').length, 1);
+  assert.equal(w.fake.counters.chainReads, 1); // the attestation needed the history once
+  // Every resolver invocation builds a new ledger and calls ensureKeys (anchor, verify, export…).
+  for (let i = 0; i < 5; i++) await w.ledgerFor({ settings }).ensureKeys();
+  assert.equal(w.fake.counters.chainReads, 1); // nothing more to attest: no further whole-chain reads
+  assert.equal(w.fake.cps.filter((c) => c.purpose === 'attestation').length, 1);
+  // A NEW legacy record after the attestation (signing key removed for a while): attested again.
+  await w.screen(10002);
+  await decision(w, REV1, 'HR-7', REJECT);
+  assert.equal(JSON.parse(w.fake.chn.at(-1).record).v, 2);
+  await w.ledgerFor({ settings }).ensureKeys();
+  assert.equal(w.fake.counters.chainReads, 2);
+  const att = w.fake.cps.filter((c) => c.purpose === 'attestation');
+  assert.deepEqual(att.map((c) => c.seq), [1, 2]);
+  assert.equal((await w.desk(ADMIN, { settings }).verifyLedger(ADMIN)).status, 'verified');
+});
+test('verify reads the chain only up to the head captured first: a record appended meanwhile waits for the next run', async () => {
+  const w = await world();
+  await history(w);
+  const head = w.fake.repos.chain.head;
+  let appended = false;
+  w.fake.repos.chain.head = async () => {
+    const h = await head();
+    if (!appended) {
+      appended = true; // a decision anchored right after the head was read, before the chain read,
+      await decision(w, REV1, 'SHOP-1', REJECT);
+      await w.ledgerFor().exportArchive({ actor: ADMIN }); // and a checkpoint signed over it
+    }
+    return h;
+  };
+  const v = await w.ledgerFor().verify({ record: true, actor: ADMIN });
+  w.fake.repos.chain.head = head;
+  assert.equal(w.fake.chn.length, 4);
+  assert.ok(w.fake.cps.some((c) => c.seq === 4));
+  assert.deepEqual([v.chainLength, v.head, w.fake.lev.at(-1).head_seq], [3, 3, 3]);
+  // Not a problem: the newer decision is reported as waiting for its anchor, and the newer
+  // checkpoint (signed after the checkpoints were read) is left for the next run.
+  assert.deepEqual([v.status, v.errors], ['pending_anchor', []]);
+  const next = await w.ledgerFor().verify();
+  assert.deepEqual([next.status, next.chainLength, next.head], ['verified', 4, 4]);
+});
+test('verify reports records removed from the end of the chain (a checkpoint beyond the head), also with their decisions removed', async () => {
+  for (const alsoDecision of [false, true]) {
+    const w2 = await world();
+    await history(w2);
+    await w2.ledgerFor().exportArchive({ actor: ADMIN }); // signs an export checkpoint at seq 3
+    const removed = w2.fake.chn.pop();
+    if (alsoDecision) w2.fake.dec.splice(w2.fake.dec.findIndex((d) => d.decision_id === removed.decision_id), 1);
+    const v = await w2.ledgerFor().verify();
+    assert.equal(v.status, 'problem', `decision removed too: ${alsoDecision}`);
+    assert.ok(v.errors.some((e) => /beyond the history head 2 \(records were removed\)/.test(e)), v.errors.join('; '));
+  }
+});
+test('export reads the chain only up to the head captured first; a decision anchored meanwhile is left for the next export', async () => {
+  const w = await world();
+  await history(w);
+  const head = w.fake.repos.chain.head;
+  let appended = false;
+  w.fake.repos.chain.head = async () => {
+    const h = await head();
+    if (!appended) {
+      appended = true;
+      await decision(w, REV1, 'SHOP-1', REJECT);
+    }
+    return h;
+  };
+  const a = await w.ledgerFor().exportArchive({ actor: ADMIN });
+  w.fake.repos.chain.head = head;
+  assert.equal(w.fake.chn.length, 4);
+  assert.deepEqual([a.records.length, a.head.seq, a.decisions.length], [3, 3, 3]);
+  assert.ok(a.decisions.every((d) => a.records.some((r) => r.decisionId === d.decision_id)), 'no record-less decision is exported as pending');
+  const b = await w.ledgerFor().exportArchive({ actor: ADMIN });
+  assert.deepEqual([b.records.length, b.decisions.length], [4, 4]);
+});
+test('restore batches: at most 50 rows and 512 KiB each (one oversized row alone), in order, nothing lost', async () => {
+  const { restoreBatches } = await import('../src/backend/services/ledger.js');
+  const rows = Array.from({ length: 120 }, (_, i) => ({ i, text: 'x'.repeat(i === 60 ? 700 * 1024 : 100) }));
+  const batches = restoreBatches(rows);
+  assert.deepEqual(batches.flat().map((r) => r.i), rows.map((r) => r.i));
+  assert.ok(batches.every((b) => b.length <= 50));
+  assert.ok(batches.every((b) => b.length === 1 || Buffer.byteLength(JSON.stringify(b)) * 1.25 <= 512 * 1024));
+  assert.ok(batches.some((b) => b.length === 1 && b[0].i === 60));
+  const wide = restoreBatches(Array.from({ length: 30 }, (_, i) => ({ i, text: 'y'.repeat(30 * 1024) })));
+  assert.ok(wide.length >= 2 && wide.every((b) => b.length < 30), `${wide.map((b) => b.length)}`);
+  assert.deepEqual(restoreBatches([]), []);
+});
 // ---------------------------------------------------------------- export, uninstall, restore
 test('export → uninstall (storage wiped) → reinstall → verified restore → re-check → gate allows again; the rejection is not resurrected', async () => {
   const w = await world();
@@ -277,6 +370,15 @@ test('a key inserted directly into the database is never trusted', async () => {
   w.fake.keys.push(registerKey(evil, { siteId: w.siteId, at: new Date().toISOString() }));
   const st = await w.desk(ADMIN).recordStatus(ADMIN);
   assert.equal(st.keys.find((k) => k.kid === evil.kid).trusted, false);
+});
+test('record status names the site ID that every signed record carries (auditors pass it to the verifier with --site)', async () => {
+  const w = await world();
+  await history(w);
+  const st = await w.desk(ADMIN).recordStatus(ADMIN);
+  assert.equal(st.siteId, w.siteId);
+  const { text } = await exportText(w);
+  assert.equal(JSON.parse(text).siteId, st.siteId);
+  assert.equal(verifyArchiveText(text, { fingerprint: st.currentKey.fingerprint, siteId: st.siteId }).state, 'verified');
 });
 
 // ---------------------------------------------------------------- transfers, register, privacy, retention

@@ -58,7 +58,7 @@ A genuinely clean *site* needs a second Atlassian site, which you create. The cl
 | 9 | Move to *In Progress* | Allowed |
 | 10 | Add the sentence from `JUDGE_INSTALL.md` §3 step 6 (*Send shopper email addresses to Tidepost…*) | Within about 30 s: *Approval invalidated* (new: contact data); the transition is blocked again |
 | 11 | Record → Settings → *Verify the whole record*, then *Download signed archive* | *verified*; file saved |
-| 12 | `node app/scripts/verify-archive.mjs <file> --fingerprint "<from Settings>"` | VALID and complete |
+| 12 | `node app/scripts/verify-archive.mjs <file> --fingerprint "<from Settings>" --site <site ID from Settings>` | VALID and complete, exit code 0 (without `--site`: exit 3, not verified) |
 | 13 | Switch separation of duties back on and return the mode to Monitoring | Audited in the change history |
 | 14 | Note every friction point with a timestamp | The fix list feeds the code freeze (17 Dec) |
 

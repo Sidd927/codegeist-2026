@@ -28,12 +28,40 @@ const SESSION_MS = 10 * 60 * 1000;
 // this can only belong to an invocation that was killed; it may then be resumed.
 const STALE_RESTORE_MS = 60 * 1000;
 const RESTORE_BUDGET_MS = 18 * 1000; // stop a round cleanly before Forge's 25 s resolver limit; resume continues
-const RESTORE_BATCH = 50; // rows per multi-row INSERT IGNORE: ~200 statements for 5,000 decisions, each well under Forge SQL's request size
+const RESTORE_BATCH = 50; // at most this many rows per multi-row INSERT IGNORE (~200 statements for 5,000 decisions)
+// ...and at most this many bytes of row data per statement. Forge SQL limits a request to 1 MiB, and a
+// row's size on the wire depends on its text (escaped quotes and control characters grow), so a
+// batch is also cut by size: JSON.stringify of the row is its escaped size, ×1.25 for the second
+// escaping of JSON-encoded columns, against a 512 KiB budget. A single row is always written alone.
+const RESTORE_BATCH_BYTES = 512 * 1024;
+const rowBytes = (r) => Math.ceil(Buffer.byteLength(JSON.stringify(r)) * 1.25) + 256;
+/** Consecutive batches of rows, each at most RESTORE_BATCH rows and RESTORE_BATCH_BYTES (or one row). */
+export function restoreBatches(rows) {
+  const out = [];
+  let cur = [];
+  let bytes = 0;
+  for (const r of rows) {
+    const b = rowBytes(r);
+    if (cur.length && (cur.length >= RESTORE_BATCH || bytes + b > RESTORE_BATCH_BYTES)) {
+      out.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(r);
+    bytes += b;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 /** Restore outcomes that leave the record incomplete: the gate stays closed and nothing new is signed. */
+/** Owed post-restore re-checks are queued again by the reconciler once this long has passed. */
+export const RESCREEN_RESUME_AFTER_MS = 10 * 60_000;
+/** Rounds of owed re-checks the reconciler queues before it stops and asks an administrator. */
+export const RESCREEN_MAX_ROUNDS = 3;
 export const RESTORE_INCOMPLETE_OUTCOMES = Object.freeze(['in_progress', 'failed_partial']);
 const iso = (ms) => new Date(ms).toISOString();
 
-export function createLedgerService({ repos, log, clock = () => Date.now(), settings, siteId, rescreen = async () => undefined }) {
+export function createLedgerService({ repos, log, clock = () => Date.now(), settings, siteId, rescreen = async () => undefined, rescreenMany = null }) {
   const signer = siteId ? loadSigner(settings.recordKey) : null;
   const prevSigner = siteId ? loadSigner(settings.recordKeyPrevious) : null;
   const hmacKey = siteId ? settings.signingKey ?? null : null;
@@ -67,13 +95,17 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
       await repos.keySuccessions.insert(succession(signer, prevEntry, { siteId, at, prevSigner }));
       log.info({ evt: 'ledger.key.rotated', reason: 'endorsed' });
     }
-    // Legacy prefix: attest the current head once (makes v2 hash links publicly verifiable).
-    const records = await repos.chain.all();
-    const legacy = records.filter((r) => r?.v === 2);
-    if (legacy.length && hmacKey) {
+    // Legacy prefix: attest the current head once (makes v2 hash links publicly verifiable). Only
+    // possible with the legacy key. An attestation by this key covers every record up to its seq, so
+    // only legacy records AFTER the newest one need it again: that is one aggregate query; the whole
+    // chain is read (up to the head captured first, uncapped) only when an attestation is due.
+    if (hmacKey) {
       const cps = await repos.checkpoints.all();
-      const lastLegacy = Math.max(...legacy.map((r) => r.seq));
-      if (!cps.some((c) => c.purpose === 'attestation' && c.kid === signer.kid && c.seq >= lastLegacy)) {
+      const attested = Math.max(0, ...cps.filter((c) => c.purpose === 'attestation' && c.kid === signer.kid).map((c) => Number(c.seq)));
+      const lastLegacy = await repos.chain.lastLegacySeq({ afterSeq: attested });
+      if (lastLegacy !== null) {
+        const top = await repos.chain.head();
+        const records = await repos.chain.all({ upToSeq: Number(top.seq) });
         const v = verifyLedger(records, { siteId, keys: (await trust()).keys, hmacKey, checkpoints: [] });
         if (v.valid) {
           const head = records.at(-1);
@@ -142,7 +174,14 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
   async function verify({ issueId = null, record = false, actor = null } = {}) {
     if (mode === 'none') return { status: 'not_configured' };
     await ensureKeys();
-    const [records, cps, t] = await Promise.all([repos.chain.all(), repos.checkpoints.all(), trust()]);
+    // Checkpoints FIRST, then the head, then the chain up to that head. Every checkpoint read was
+    // signed over a record that existed then, so each one must lie within the head read after it: one
+    // beyond the head means records were removed (verifyLedger reports it). Records and checkpoints
+    // written while this runs are not part of this verification; they are verified next time.
+    const cps = await repos.checkpoints.all();
+    const top = await repos.chain.head();
+    const headSeq = top ? Number(top.seq) : 0;
+    const [records, t] = await Promise.all([repos.chain.all({ upToSeq: headSeq }), trust()]);
     const v = verifyLedger(records, { siteId, keys: t.keys, hmacKey, checkpoints: cps.map((c) => ({ ...c, siteId })) });
     const recById = new Map(records.map((r) => [r.decisionId, r]));
     const rows = issueId ? await repos.decisions.list(String(issueId)) : await repos.exportReads.decisions();
@@ -167,7 +206,8 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
     await ensureKeys();
     // Read the chain FIRST: decisions written after this point are either included as "pending
     // anchor" rows or excluded entirely — never a record without its decision.
-    const records = await repos.exportReads.chain();
+    const top = await repos.chain.head();
+    const records = await repos.exportReads.chain({ upToSeq: top ? Number(top.seq) : 0 });
     const [decisions, assignments, settingsRows, t] = await Promise.all([repos.exportReads.decisions(), repos.exportReads.assignments(), repos.exportReads.settings(), trust()]);
     const at = iso(clock());
     if (records.length) await repos.checkpoints.insert(signCheckpointV3(signer, { siteId, seq: records.at(-1).seq, hash: records.at(-1).hash, at, purpose: 'export' }));
@@ -175,7 +215,7 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
     const recIds = new Set(records.map((r) => r.decisionId));
     // A decision anchored after the chain read must not appear as "pending": drop rows whose
     // record exists now but was not read (they belong to the next export).
-    const chainNow = await repos.chain.all();
+    const chainNow = await repos.chain.all({ afterSeq: records.at(-1)?.seq ?? 0 }); // only records signed after the read
     const lateAnchored = new Set(chainNow.filter((r) => !recIds.has(r.decisionId)).map((r) => r.decisionId));
     const decisionsIncluded = decisions.filter((d) => !lateAnchored.has(d.decision_id));
     const archive = buildArchive(signer, {
@@ -232,9 +272,9 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
    */
   async function writeBatches(write, rows, deadline) {
     let n = 0;
-    for (let i = 0; i < rows.length; i += RESTORE_BATCH) {
+    for (const batch of restoreBatches(rows)) {
       if (clock() > deadline) throw Object.assign(new Error('time budget'), { code: 'TIME_BUDGET' });
-      n += await write(rows.slice(i, i + RESTORE_BATCH));
+      n += await write(batch);
     }
     return n;
   }
@@ -291,21 +331,90 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
     await repos.ledgerEvents.insert({ at: clock(), type: 'restore', actor, outcome, headSeq: report.head.seq, digest: report.digest, summary: { ...counts, pending: report.pending, legacy: report.legacy?.verifiedBy } });
     log.info({ evt: 'ledger.restored', outcome, count: counts.records });
     // Re-check every restored work item so approvals bind to the CURRENT text again (or are invalidated).
+    // Until then restored work items have no screening, so the gate blocks them. If the re-checks cannot
+    // be queued now, that is recorded and the reconciler queues them later (resumeRescreen).
     const issues = [...new Set([...archive.decisions.map((d) => String(d.issue_id)), ...archive.records.map(recordIssueId)])];
-    for (const id of issues) await rescreen(id).catch(() => undefined);
-    return { outcome, counts, head: report.head, pending: report.pending, rescreenQueued: issues.length };
+    const queued = await queueRescreens(issues);
+    if (!queued) await markRescreenPending({ actor, headSeq: report.head.seq, digest: report.digest, issueIds: null, count: issues.length });
+    return { outcome, counts, head: report.head, pending: report.pending, rescreenQueued: queued ? issues.length : 0, rescreenPending: !queued };
+  }
+  /**
+   * Record that post-restore re-checks are still owed, so the reconciler queues them (resumeRescreen).
+   * If even that cannot be written, the error log says so: those work items stay blocked by the gate
+   * (no screening) until each is edited or re-checked.
+   */
+  async function markRescreenPending({ actor = null, headSeq = null, digest = null, issueIds = null, count = null, round = 0 } = {}) {
+    try {
+      // `issueIds: null` means every restored work item. An owed record that was not resumed yet is
+      // merged (batches run one at a time, so their records do not race).
+      const last = await repos.ledgerEvents.latest('rescreen');
+      const prev = last?.outcome === 'not_queued' ? last.summary ?? { all: true } : null;
+      const all = issueIds === null || Boolean(prev && (prev.all || !Array.isArray(prev.issueIds)));
+      const ids = all ? null : [...new Set([...(prev?.issueIds ?? []), ...issueIds.map(String)])];
+      // The round comes from the ledger too (the last resume), so it advances even if a queued batch
+      // does not carry it.
+      const resumed = last?.outcome === 'queued' && Number.isInteger(last.summary?.round) ? last.summary.round : 0;
+      const summary = { all, issueIds: ids, issues: all ? (count ?? prev?.issues ?? null) : ids.length, round: Math.max(round, resumed, prev?.round ?? 0) };
+      await repos.ledgerEvents.insert({ at: clock(), type: 'rescreen', actor, outcome: 'not_queued', headSeq, digest: digest ?? last?.digest ?? null, summary });
+      return true;
+    } catch (e) {
+      log.error({ evt: 'ledger.restore.rescreen_unrecorded', code: e?.code ?? 'INTERNAL' });
+      return false;
+    }
+  }
+  /** Queue post-restore re-checks (a few pushes in all, or one per work item); false if any failed. */
+  async function queueRescreens(issueIds, { round = 0 } = {}) {
+    if (!issueIds.length) return true;
+    try {
+      if (rescreenMany) await rescreenMany(issueIds, { round });
+      else for (const id of issueIds) await rescreen(id);
+      return true;
+    } catch (e) {
+      log.error({ evt: 'ledger.restore.rescreen_failed', code: e?.code ?? 'INTERNAL', count: issueIds.length });
+      return false;
+    }
+  }
+  /**
+   * Reconciler: queue owed post-restore re-checks: only the work items that are owed (all restored
+   * ones if the queueing after the restore failed), in at most RESCREEN_MAX_ROUNDS rounds; after that
+   * it stops and records `gave_up` (Settings asks an administrator to re-check them). Paused while a
+   * restore is in progress (or its state is unknown: restoreState throws). Returns how many were queued.
+   */
+  async function resumeRescreen() {
+    const last = await repos.ledgerEvents.latest('rescreen');
+    if (last?.outcome !== 'not_queued') return 0;
+    // Not straight away: a batch that gave up because Jira or the queue failed is retried after a pause.
+    if (clock() - Number(last.at) < RESCREEN_RESUME_AFTER_MS) return 0;
+    if (await restoreState()) return 0;
+    const owed = last.summary ?? { all: true };
+    const issues = owed.all || !Array.isArray(owed.issueIds)
+      ? [...new Set([...(await repos.restoreReads.present()).decisions].map((k) => k.split('#')[0]))]
+      : owed.issueIds.map(String);
+    const round = (Number.isInteger(owed.round) ? owed.round : 0) + 1;
+    if (round > RESCREEN_MAX_ROUNDS) {
+      await repos.ledgerEvents.insert({ at: clock(), type: 'rescreen', actor: null, outcome: 'gave_up', headSeq: null, digest: last.digest ?? null, summary: { issues: issues.length, round: round - 1 } });
+      log.error({ evt: 'ledger.rescreen.gave_up', count: issues.length });
+      return 0;
+    }
+    if (!(await queueRescreens(issues, { round }))) return 0;
+    await repos.ledgerEvents.insert({ at: clock(), type: 'rescreen', actor: null, outcome: 'queued', headSeq: null, digest: last.digest ?? null, summary: { issues: issues.length, round } });
+    return issues.length;
   }
 
   /** Status for the admin page (no secrets, no account ids). */
   async function status() {
-    const [t, lastExport, lastVerify, lastRestore, counts] = await Promise.all([
-      trust(), repos.ledgerEvents.latest('export'), repos.ledgerEvents.latest('verify'), repos.ledgerEvents.latest('restore'), repos.storeCounts(),
+    const [t, lastExport, lastVerify, lastRestore, counts, lastRescreen] = await Promise.all([
+      trust(), repos.ledgerEvents.latest('export'), repos.ledgerEvents.latest('verify'), repos.ledgerEvents.latest('restore'), repos.storeCounts(), repos.ledgerEvents.latest('rescreen'),
     ]);
     const head = await repos.chain.head();
     const restoredHead = /^restored_(verified|with_pending)$/.test(lastRestore?.outcome ?? '') ? Number(lastRestore.head_seq ?? 0) : 0;
     const backedUpSeq = Math.max(Number(lastExport?.head_seq ?? 0), restoredHead);
     return {
       signing: mode,
+      // The installation's site ID (the Atlassian cloud ID; not personal data, not a secret). Every
+      // signed record names it; auditors pass it to the offline verifier with --site, because one
+      // signing key can sign the records of several installations.
+      siteId: siteId ?? null,
       currentKey: signer ? { kid: signer.kid, fingerprint: fingerprintOf(signer.publicKeyB64) } : null,
       legacyKey: Boolean(hmacKey),
       keys: t.registry.map((k) => ({ kid: k.kid, fingerprint: fingerprintOf(k.publicKey), registeredAt: k.registeredAt, trusted: t.keys.has(k.kid), current: k.kid === signer?.kid, endorsedByPredecessor: t.keys.get(k.kid)?.endorsedByPredecessor ?? null })),
@@ -315,6 +424,10 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
       lastVerify: lastVerify ? { at: lastVerify.at, outcome: lastVerify.outcome, headSeq: lastVerify.head_seq } : null,
       lastRestore: lastRestore ? { at: lastRestore.at, outcome: lastRestore.outcome, headSeq: lastRestore.head_seq } : null,
       restoreIncomplete: Boolean(lastRestore && RESTORE_INCOMPLETE_OUTCOMES.includes(lastRestore.outcome)),
+      // The re-checks after the last restore could not be queued yet (the reconciler retries).
+      rescreenPending: lastRescreen?.outcome === 'not_queued',
+      // Re-checks the reconciler stopped queueing after RESCREEN_MAX_ROUNDS: an administrator must act.
+      rescreenGaveUp: lastRescreen?.outcome === 'gave_up' ? Number(lastRescreen.summary?.issues ?? 0) : 0,
       retiredKeys: retired.map((k) => ({ kid: k.kid, fingerprint: fingerprintOf(k.publicKey) })),
       // Records that came FROM a verified archive are in that archive: they are not "never backed up".
       backedUpSeq,
@@ -334,5 +447,5 @@ export function createLedgerService({ repos, log, clock = () => Date.now(), sett
     };
   }
 
-  return { mode, signerKid: signer?.kid ?? null, ensureKeys, trust, anchor, verify, exportArchive, beginRestore, confirmRestore, status, adoptPredecessor, recordBundle, storeIsEmpty, restoreState };
+  return { mode, signerKid: signer?.kid ?? null, ensureKeys, trust, anchor, verify, exportArchive, beginRestore, confirmRestore, status, adoptPredecessor, recordBundle, storeIsEmpty, restoreState, resumeRescreen, markRescreenPending };
 }

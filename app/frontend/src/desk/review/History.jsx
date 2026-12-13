@@ -13,6 +13,15 @@ const F = copy.findings;
 
 const absolute = (ms) => (ms ? new Date(Number(ms)).toLocaleString() : '');
 
+/** A value Article25 redacted (core/redact.js markers). */
+const REDACTED = /\[(?:email|ip|card|phone|number)\]/;
+/** Set by the server (detail.redactedCompare) when the ONLY new signals are redacted recipients or
+ *  destinations that could not be compared: nothing else was added and the outcome did not rise. */
+const onlyRedacted = (detail) => {
+  const a = detail?.added ?? {};
+  const values = [...(a.recipients ?? []), ...(a.transfers ?? [])];
+  return detail?.redactedCompare === true && !detail.escalated && !(a.categories?.length || a.criteria?.length) && values.length > 0 && values.every((v) => REDACTED.test(String(v)));
+};
 function addedLabels(added = {}) {
   const out = [];
   for (const c of added.categories ?? []) out.push(F.categories[c] ?? c);
@@ -47,11 +56,16 @@ function DecisionEntry({ d, issueKey, canDownload, client }) {
         <div className="a25-small">
           <p>{H.invalidated}</p>
           {d.detail?.recheck?.approvedWith === 'ai' && d.detail?.recheck?.checkedWith === 'rules' ? <p className="a25-subtle">{H.lessThorough}</p> : null}
+          {d.detail?.unscreenedText ? <p className="a25-subtle">{H.unscreenedText}</p> : null}
+          {d.detail?.olderExtraction ? <p className="a25-subtle">{H.olderExtraction}</p> : null}
+          {d.detail?.updatedCheck ? <p className="a25-subtle">{onlyRedacted(d.detail) ? H.updatedCheckRedacted : H.updatedCheck}</p> : null}
+          {d.detail?.unreadableContent ? <p className="a25-subtle">{H.unreadableContent}</p> : null}
           {added.length ? (
             <p className="a25-subtle">
               {H.added}: {added.join(', ')}
             </p>
           ) : null}
+          {d.detail?.redactedCompare && !(d.detail?.updatedCheck && onlyRedacted(d.detail)) ? <p className="a25-subtle">{H.redactedAdded}</p> : null}
           {d.detail?.escalated ? <p className="a25-subtle">{H.escalated(copy.states[d.detail.from] ?? d.detail.from, copy.states[d.detail.to] ?? d.detail.to)}</p> : null}
         </div>
       ) : null}

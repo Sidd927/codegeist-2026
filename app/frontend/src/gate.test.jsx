@@ -100,9 +100,10 @@ describe('Workflow gate settings', () => {
 });
 
 describe('Gate preview in the workspace and panel', () => {
-  it('monitoring shows "would be blocked (not blocking)"; enforcing shows "blocked now" with the reason and next step', async () => {
+  it('monitoring shows "would be blocked" and that nothing is blocked yet; enforcing shows "blocked now" with the reason and next step', async () => {
     const { container, rerender } = render(<GatePreview gate={{ mode: 'monitor', allow: false, reason: 'REVIEW_REQUIRED', message: 'This work item needs a privacy review. A reviewer must approve it in Article25 before it can move on.', recent: [] }} />);
-    expect(screen.getByText('Would be blocked (monitoring, not blocking)')).toBeTruthy();
+    expect(screen.getByText('Would be blocked')).toBeTruthy();
+    expect(screen.getByText('Monitoring: nothing is blocked yet.')).toBeTruthy();
     expect(screen.getByText(/A reviewer must approve it/)).toBeTruthy();
     expect(screen.getByText(/has not run for this work item yet/)).toBeTruthy();
     expect(await axeViolations(container)).toEqual([]);
@@ -118,10 +119,11 @@ describe('Gate preview in the workspace and panel', () => {
     expect(screen.getByText('Blocked now')).toBeTruthy();
   });
 
-  it('the issue panel shows a one-line gate state with the reason', () => {
+  it('the issue panel shows the gate state with the reason, and the next step', () => {
     const RESULT = { screeningId: 's1', outcome: 'REVIEW_REQUIRED', mode: 'rules', aiStatus: 'not_enabled', checkedAt: Date.now(), rulesVersion: 'r1.0.0', reasons: [], trace: [], criteria: [], truncated: false, quality: { rejected: 0, dropped: 0 }, findings: [] };
     render(<PanelView resource={resource({ data: { access: 'granted', issue: { id: '1', key: 'A25GT-1', projectKey: 'A25GT' }, screening: { state: 'REVIEW_REQUIRED', result: RESULT }, review: { status: 'AWAITING_REVIEW', assignee: null, latest: null }, gate: { mode: 'enforce', allow: false, reason: 'REVIEW_REQUIRED', message: '' } } })} />);
-    expect(screen.getByText('Protected transitions: Blocked now')).toBeTruthy();
+    expect(screen.getByText('Protected transitions')).toBeTruthy();
+    expect(screen.getByText('Blocked now')).toBeTruthy();
     expect(screen.getByText('Needs a privacy review')).toBeTruthy();
   });
 });

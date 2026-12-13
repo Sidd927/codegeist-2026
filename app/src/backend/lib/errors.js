@@ -13,6 +13,8 @@ export const ErrorCode = Object.freeze({
   SOD_BLOCKED: 'SOD_BLOCKED', // separation of duties
   NOT_CONFIGURED: 'NOT_CONFIGURED', // a required server-side setting (e.g. signing key) is missing
   SETTING_UP: 'SETTING_UP', // first minutes after install/upgrade: the database schema is being applied
+  CONTENT_TOO_LONG: 'CONTENT_TOO_LONG', // the text is longer than Article25 checks and shows: it cannot be approved
+  CONTENT_UNREADABLE: 'CONTENT_UNREADABLE', // the description has content that cannot be read as text: it cannot be approved
   INTERNAL: 'INTERNAL',
 });
 
@@ -27,6 +29,8 @@ const DEFAULT_MESSAGES = {
   SOD_BLOCKED: "You can't decide on a work item you reported or are assigned to.",
   NOT_CONFIGURED: 'Article25 is not fully configured to record decisions. Ask your Jira administrator.',
   SETTING_UP: 'Article25 is finishing its setup on this site. This takes about a minute; try again shortly.',
+  CONTENT_TOO_LONG: "This work item's description is longer than Article25 can check and show, so it can't be approved. Ask for it to be shortened or split into smaller work items. You can still reject it or ask for more information.",
+  CONTENT_UNREADABLE: "This work item's description contains images, files, macros or embedded content that Article25 cannot read, so it can't be approved. Ask for that content to be described in text and taken out of the description. You can still reject it or ask for more information.",
   INTERNAL: 'Something went wrong in Article25. Try again.',
 };
 

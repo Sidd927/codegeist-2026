@@ -216,6 +216,6 @@ test('error facts for logs keep only class, code, errno and letters-only message
   const { errorFacts } = await import('../src/backend/lib/logger.js');
   const e = Object.assign(new Error("Error 1054 (42S22): Unknown column 'secret_col' in 'field list' for value 'diabetes'"), { name: 'ForgeSQLError', code: 'SQL_EXECUTION_ERROR' });
   const f = sanitise({ evt: 'x', ...errorFacts(e) });
-  assert.deepEqual(f, { evt: 'x', errName: 'ForgeSQLError', errCode: 'SQL_EXECUTION_ERROR', errno: 1054, errKind: 'Error_S_Unknown_column' });
+  assert.deepEqual(f, { evt: 'x', errName: 'ForgeSQLError', errCode: 'SQL_EXECUTION_ERROR', errno: 1054, errKind: 'Error_Unknown_column' });
   assert.equal(JSON.stringify(f).includes('diabetes') || JSON.stringify(f).includes('secret'), false);
 });

@@ -84,9 +84,11 @@ export function world({ signingKey = KEY, recordKey = RECORD_KEY, recordKeyPrevi
   const reviewFor = (actor, ledger = ledgerFor()) => createReviewService({ repos: fake.repos, jira: jiraFor(actor), log: silent, clock, settings, siteId, ledger });
   const queue = [];
   const screening = createScreeningService({
-    repos: fake.repos, jira: jiraFor(null), llm: createLlmAdapter({ chat, model: 'claude-haiku-5-5', timeoutMs: 1000 }), queue: { push: async (j) => queue.push(j) }, log: silent, clock, settings,
+    // Queue options (Forge concurrency keys for background jobs) are kept on the job as `__opts` for assertions.
+    repos: fake.repos, jira: jiraFor(null), llm: createLlmAdapter({ chat, model: 'claude-haiku-5-5', timeoutMs: 1000 }), queue: { push: async (j, opts) => queue.push(opts ? { ...j, __opts: opts } : j) }, log: silent, clock, settings,
     pricing: createPricing(async () => ({ models: [{ model: 'claude-haiku-5-5', pricing: { inputCreditsPerMillionTokens: 5, outputCreditsPerMillionTokens: 5 } }] })),
     onCompleted: (args) => reviewFor(null).onScreeningCompleted(args),
+    restoreState: () => ledgerFor().restoreState(),
   });
   // Overrides of settings/siteId rebuild a matching ledger (keys come from settings + site id).
   const gateFor = (actor, over = {}) => createGateService({ repos: fake.repos, jira: jiraFor(actor), log: silent, clock, settings, siteId, ledger: ledgerFor(over), ...over });
@@ -99,7 +101,17 @@ export function world({ signingKey = KEY, recordKey = RECORD_KEY, recordKeyPrevi
     while (queue.length) await screening.processJob(queue.shift());
     now += 60_000;
   }
-  return { fake, issues, members, desk, reviewFor, gateFor, ledgerFor, screen, settings, groupCalls, admins, workflowFixture, jiraFailure, jiraFor, rescreened, siteId, advance: (ms) => (now += ms), clock };
+  /** Process every queued screening job (as the queue consumer would). */
+  async function drain() {
+    let n = 0;
+    while (queue.length) {
+      await screening.processJob(queue.shift());
+      n++;
+    }
+    now += 60_000;
+    return n;
+  }
+  return { fake, issues, members, desk, reviewFor, gateFor, ledgerFor, screen, screening, drain, queue, settings, groupCalls, admins, workflowFixture, jiraFailure, jiraFor, rescreened, siteId, advance: (ms) => (now += ms), clock };
 }
 
 let rid = 0;

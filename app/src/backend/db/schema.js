@@ -234,6 +234,50 @@ export const MIGRATIONS = [
       INDEX idx_transfer_created (created_at)
     )`,
   ],
+  // Stage A: migration of screened work items to a newer text extraction (TEXT_VERSION), one row per
+  // work item and target version (services/screening.js `migrateTextExtraction`). States:
+  //   probe_retry  reading the work item failed; probed again at next_at (bounded attempts)
+  //   confirmed    the current extraction reads it to the same fingerprint (nothing unseen);
+  //                an updated screening is still owed (background, AI-assisted when AI is on)
+  //   recheck      the fingerprint moved (content the older extraction did not read); a background
+  //                re-check is owed now, and protected transitions stay blocked until it is done
+  //   ai_pending   re-checked rule-based while AI is on; an AI-assisted check is still owed
+  //   ai_failed    the AI kept returning invalid output (`ai_failures`, bounded): the labelled
+  //                rule-based result is stored, any approval is re-judged against it, Settings
+  //                reports it. No budget, spend limit or outage ever leads here: those only back off.
+  //   done         screened with the current extraction, as thoroughly as configured, and any
+  //                approval re-judged against that screening
+  // `fp` is the fingerprint of the current extraction last seen for the work item. `confirmed_fp`
+  // is EVIDENCE, written once by the probe and never overwritten: the current extraction reads the
+  // text the stored result (and any approval) covered, to exactly this fingerprint. No content.
+  [
+    'v016_text_migration',
+    `CREATE TABLE IF NOT EXISTS text_migration (
+      issue_id VARCHAR(20) NOT NULL,
+      text_version VARCHAR(8) NOT NULL,
+      state VARCHAR(16) NOT NULL,
+      fp CHAR(64) NULL,
+      confirmed_fp CHAR(64) NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      ai_failures INT NOT NULL DEFAULT 0,
+      next_at BIGINT NOT NULL DEFAULT 0,
+      updated_at BIGINT NOT NULL,
+      PRIMARY KEY (issue_id, text_version),
+      INDEX idx_text_migration_due (text_version, state, next_at)
+    )`,
+  ],
+  // Stage A: circuit breaker for BACKGROUND AI calls. After a background call fails (AI unavailable),
+  // background checks make no AI call (and reserve nothing) until `until_at`, with a growing back-off,
+  // so an outage cannot burn the migration's spend share on calls that return nothing.
+  [
+    'v017_ai_breaker',
+    `CREATE TABLE IF NOT EXISTS ai_breaker (
+      scope VARCHAR(16) PRIMARY KEY,
+      failures INT NOT NULL DEFAULT 0,
+      until_at BIGINT NOT NULL DEFAULT 0,
+      updated_at BIGINT NOT NULL
+    )`,
+  ],
 ];
 
 /** Apply pending migrations. Called only from the migration queue consumer (never per request). */

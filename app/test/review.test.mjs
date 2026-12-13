@@ -16,6 +16,17 @@ test('decision validation: each outcome requires its own content; empty or inval
   assert.equal(validateDecisionInput({ decision: 'APPROVED_WITH_CONDITIONS', rationale: 'Proportionate.', conditions: Array.from({ length: 11 }, (_, i) => `Condition ${i}`) }).errors.conditions, 'too_many_items');
   assert.equal(validateDecisionInput({ decision: 'REJECTED', rationale: 'x'.repeat(2001) }).errors.rationale, 'rationale_too_long');
 });
+test('decision validation rejects hidden control and bidirectional-override characters in new input, keeps ordinary Unicode', () => {
+  for (const bad of ['\u0001', '\u001b[2J', '\u007f', '\u0085', '\u202e', '\u2066', '\u2069']) {
+    assert.equal(validateDecisionInput({ decision: 'REJECTED', rationale: `Not proportionate ${bad} here.` }).errors.rationale, 'invalid_characters', JSON.stringify(bad));
+    assert.equal(validateDecisionInput({ decision: 'APPROVED_WITH_CONDITIONS', rationale: 'Proportionate with masking.', conditions: [`Mask ${bad} inputs`] }).errors.conditions, 'invalid_characters', JSON.stringify(bad));
+    assert.equal(validateDecisionInput({ decision: 'NEEDS_MORE_INFORMATION', rationale: 'Recipient is not named.', questions: [`Who ${bad} receives it?`] }).errors.questions, 'invalid_characters', JSON.stringify(bad));
+  }
+  // Newlines and tabs are whitespace: collapsed as before, not rejected. CJK, accents, emoji (with
+  // ZWJ), right-to-left text and its marks (U+200E/U+200F) stay allowed.
+  const ok = validateDecisionInput({ decision: 'APPROVED_WITH_CONDITIONS', rationale: 'Line one.\nLine\ttwo: 漢字, café, 👩\u200d💻, שלום\u200f.', conditions: ['マスキング必須'] });
+  assert.deepEqual(ok, { ok: true, value: { decision: 'APPROVED_WITH_CONDITIONS', rationale: 'Line one. Line two: 漢字, café, 👩\u200d💻, שלום\u200f.', conditions: ['マスキング必須'], questions: [] } });
+});
 test('decision validation normalises whitespace and keeps exact reviewer text otherwise', () => {
   const v = validateDecisionInput({ decision: 'APPROVED_WITH_CONDITIONS', rationale: '  Proportionate   with masking. ', conditions: ['  Mask all form inputs  ', '30-day retention'] });
   assert.deepEqual(v, { ok: true, value: { decision: 'APPROVED_WITH_CONDITIONS', rationale: 'Proportionate with masking.', conditions: ['Mask all form inputs', '30-day retention'], questions: [] } });

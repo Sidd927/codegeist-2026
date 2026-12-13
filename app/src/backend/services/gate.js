@@ -40,8 +40,9 @@ export function createGateService({ repos, jira, log, clock = () => Date.now(), 
     // keys in encrypted environment variables), in parallel.
     const [snap, trust] = await Promise.all([repos.gateSnapshot(String(doc.id), clock()), ledger.trust()]);
     const signing = { siteId: siteId ?? null, keys: trust.keys, hmacKey: trust.hmacKey };
-    const currentFp = buildScreeningText(doc).fingerprint;
-    const evaluation = evaluateGate({ ...snap, currentFp, inScope: settings.isProjectInScope(doc.projectKey), signing });
+    const st = buildScreeningText(doc);
+    const currentFp = st.fingerprint;
+    const evaluation = evaluateGate({ ...snap, currentFp, inScope: settings.isProjectInScope(doc.projectKey), signing, truncated: st.truncated, unsupported: st.unsupported });
     const mode = GATE_MODES.includes(snap.mode) ? snap.mode : snap.mode === null ? DEFAULT_GATE_MODE : 'enforce'; // unknown stored value → strictest
     return { doc, snap, currentFp, evaluation, mode };
   }

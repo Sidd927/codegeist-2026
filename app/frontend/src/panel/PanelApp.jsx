@@ -6,7 +6,7 @@ import { api } from '../shared/api.js';
 import { useResource, usePolling } from '../shared/useResource.js';
 import { getContext, openDesk, reportFirstContent } from '../shared/platform.js';
 import { Skeleton, ErrorState, StatusHeader } from '../shared/components/States.jsx';
-import { ModeNote, RuleTrace, DeltaChips, FindingsList, OpenQuestions, CheckedAt } from '../shared/components/Screening.jsx';
+import { ModeNote, RuleTrace, DeltaChips, FindingsList, OpenQuestions, CheckedAt, CoverageNotice, GateVerdict } from '../shared/components/Screening.jsx';
 import { whyLine, relativeTime } from '../shared/findings.js';
 import { StatusLozenge } from '../shared/components/States.jsx';
 import { copy } from '../shared/copy/en.js';
@@ -14,43 +14,54 @@ import { Button } from '../shared/components/ui.jsx';
 
 const S = copy.screening;
 
-/** Compact review summary: derived status, latest decision and reviewer (names only). */
-/** One line: what the Article25 gate would do now. Monitoring is labelled as not blocking. */
-function GateLine({ gate }) {
-  const G = copy.gate;
-  const state = gate.allow ? 'allow' : 'block';
-  const text = gate.mode === 'monitor' ? G.previewMonitor[state] : gate.mode === 'enforce' ? G.previewNow[state] : G.previewNow.block;
-  return (
-    <span className="a25-small">
-      {copy.panel.gate(text)}
-      {!gate.allow ? <span className="a25-block a25-subtle">{G.reasons[gate.reason] ?? gate.reason}</span> : null}
-    </span>
-  );
-}
-
-function ReviewSummary({ review, gate }) {
+/**
+ * The three facts a person needs first, as a definition list: the review status (with the latest
+ * decision and reviewer), what a protected transition does right now, and the next step. The next
+ * step is the server's own gate message (the sentence Jira shows when it refuses the transition), or
+ * the separation-of-duties rule that applies to the viewer: nothing here is inferred by the panel.
+ */
+function PanelStatus({ review, gate }) {
   if (!review || ((review.status === 'NOT_SCREENED' || review.status === 'AWAITING_SCREENING') && !gate)) return null;
+  const P = copy.panel;
   const latest = review.latest;
+  const sod = review.you?.decideReason === 'SOD' && P.sod[review.you.youAre] ? P.sodNext(P.sod[review.you.youAre]) : null;
+  // While monitoring nothing is blocked, so the refusal sentence is what WOULD happen when enforcing.
+  const next = gate ? (gate.allow ? (gate.mode === 'monitor' ? P.nextAllowedMonitor : P.nextAllowed) : gate.mode === 'monitor' ? P.nextWhenEnforcing(gate.message) : gate.message) : null;
   return (
-    <div className="a25-panel__review" aria-label={copy.panel.reviewLabel} role="group">
-      <span className="a25-status__line">
-        <span className="a25-small a25-subtle">{copy.panel.reviewLabel}</span>
-        <StatusLozenge state={review.status} />
-      </span>
-      {latest ? (
-        <span className="a25-small a25-subtle">
-          {latest.decision === 'APPROVAL_RECONFIRMED' ? copy.panel.carried(relativeTime(latest.decidedAt)) : latest.decision === 'APPROVAL_INVALIDATED' ? copy.panel.invalidated(relativeTime(latest.decidedAt)) : copy.panel.latest(copy.states[latest.decision], latest.decidedBy?.name, relativeTime(latest.decidedAt))}
-        </span>
+    <dl className="a25-facts" aria-label={P.statusLabel}>
+      <div className="a25-facts__row">
+        <dt>{P.reviewLabel}</dt>
+        <dd>
+          <StatusLozenge state={review.status} />
+          {latest ? (
+            <span className="a25-block a25-small a25-subtle">
+              {latest.decision === 'APPROVAL_RECONFIRMED' ? P.carried(relativeTime(latest.decidedAt)) : latest.decision === 'APPROVAL_INVALIDATED' ? P.invalidated(relativeTime(latest.decidedAt)) : P.latest(copy.states[latest.decision], latest.decidedBy?.name, relativeTime(latest.decidedAt))}
+            </span>
+          ) : null}
+          {review.assignee ? <span className="a25-block a25-small a25-subtle">{P.reviewer(review.assignee.name)}</span> : null}
+        </dd>
+      </div>
+      {gate ? (
+        <div className="a25-facts__row">
+          <dt>{copy.gate.previewTitle}</dt>
+          <dd>
+            <GateVerdict gate={gate} />
+            {!gate.allow ? <span className="a25-block a25-small a25-subtle">{copy.gate.reasons[gate.reason] ?? gate.reason}</span> : null}
+          </dd>
+        </div>
       ) : null}
-      {review.assignee ? <span className="a25-small a25-subtle">{copy.panel.reviewer(review.assignee.name)}</span> : null}
-      {review.you?.decideReason === 'SOD' && copy.panel.sod[review.you.youAre] ? (
-        <span className="a25-small a25-panel__sod">{copy.panel.sodNext(copy.panel.sod[review.you.youAre])}</span>
+      {sod || next ? (
+        <div className="a25-facts__row">
+          <dt>{P.nextLabel}</dt>
+          <dd className="a25-facts__next">
+            {sod ? <span className="a25-block a25-panel__sod">{sod}</span> : null}
+            {next ? <span className="a25-block">{next}</span> : null}
+          </dd>
+        </div>
       ) : null}
-      {gate ? <GateLine gate={gate} /> : null}
-    </div>
+    </dl>
   );
 }
-
 function RecheckButton({ onRecheck, label = S.recheck }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -101,9 +112,11 @@ export function PanelView({ resource, onOpenDesk, onRecheck }) {
     if (r?.status === 'queued') refresh();
     return r;
   } : null;
+  // A reviewer's next action is the review itself: the primary button. Everyone else can look.
+  const reviewer = data.review?.you?.isReviewer === true;
   const openButton = onOpenDesk ? (
-    <Button appearance="default" onClick={() => onOpenDesk(data.issue.key)}>
-      {copy.common.openInDesk}
+    <Button appearance={reviewer ? 'primary' : 'default'} onClick={() => onOpenDesk(data.issue.key)}>
+      {reviewer ? copy.panel.openReview : copy.common.openInDesk}
     </Button>
   ) : null;
 
@@ -112,7 +125,9 @@ export function PanelView({ resource, onOpenDesk, onRecheck }) {
   if (state === 'NOT_SCREENED') {
     return (
       <section className="a25-panel" aria-label={copy.panel.title}>
-        <StatusHeader state="NOT_SCREENED" why={S.notScreened} />
+        <StatusHeader state="NOT_SCREENED" why={S.notScreened}>
+          <p className="a25-subtle a25-small">{S.notScreenedNext}</p>
+        </StatusHeader>
         <div className="a25-panel__actions">{recheck ? <RecheckButton onRecheck={recheck} label={S.checkNow} /> : null}</div>
       </section>
     );
@@ -138,7 +153,9 @@ export function PanelView({ resource, onOpenDesk, onRecheck }) {
   if (state === 'SCREENING_FAILED') {
     return (
       <section className="a25-panel" aria-label={copy.panel.title}>
-        <StatusHeader state="SCREENING_FAILED" why={S.failed} />
+        <StatusHeader state="SCREENING_FAILED" why={S.failed}>
+          <p className="a25-subtle a25-small">{S.failedNext}</p>
+        </StatusHeader>
         <div className="a25-panel__actions">{recheck ? <RecheckButton onRecheck={recheck} /> : null}</div>
       </section>
     );
@@ -148,15 +165,15 @@ export function PanelView({ resource, onOpenDesk, onRecheck }) {
   const stale = state === 'RESCREEN_REQUIRED';
   return (
     <section className="a25-panel" aria-label={copy.panel.title}>
-      <StatusHeader state={stale ? 'RESCREEN_REQUIRED' : result.outcome} why={stale ? (view.reason === 'pipeline_changed' ? S.rescreenPipeline : S.rescreen) : whyLine(result)}>
+      <StatusHeader state={stale ? 'RESCREEN_REQUIRED' : result.outcome} why={stale ? (view.reason === 'pipeline_changed' ? S.rescreenPipeline : view.reason === 'reading_changed' ? S.rescreenReading : S.rescreen) : whyLine(result)}>
         {stale ? <p className="a25-subtle a25-small">{S.previousResult}: {copy.states[result.outcome]}</p> : null}
         <ModeNote result={result} />
       </StatusHeader>
-      <ReviewSummary review={data.review} gate={data.gate} />
+      <CoverageNotice result={result} coverage={view.coverage} />
+      <PanelStatus review={data.review} gate={data.gate} />
       <DeltaChips findings={result.findings} />
       <FindingsList findings={result.findings} />
       <OpenQuestions findings={result.findings} />
-      {result.truncated ? <p className="a25-subtle a25-small">{S.truncated}</p> : null}
       <div className="a25-panel__meta">
         <CheckedAt result={result} />
         <RuleTrace result={result} />

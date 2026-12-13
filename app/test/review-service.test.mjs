@@ -278,8 +278,11 @@ test('non-material edit after approval → approval re-confirmed for the new con
   assert.deepEqual([ws.review.status, ws.review.approvedForContent], ['APPROVED_WITH_CONDITIONS', true]);
   assert.deepEqual([ws.review.decisions[0].decision, ws.review.decisions[0].detail.carried, ws.review.decisions[0].conditions], ['APPROVAL_RECONFIRMED', 'APPROVED_WITH_CONDITIONS', ['Exclude prescription pages']]);
   // Re-running the same screening does not append a second system record (idempotent).
-  await w.reviewFor(null).onScreeningCompleted({ issueId: '10001', screening: { screeningId: w.fake.items.get('10001').screening_id, fp: w.fake.items.get('10001').screened_fp, outcome: 'REVIEW_REQUIRED', result: {}, pipelineVersion: 'x' } });
+  await w.reviewFor(null).onScreeningCompleted({ issueId: '10001', screening: { screeningId: w.fake.items.get('10001').screening_id, fp: w.fake.items.get('10001').screened_fp, outcome: 'REVIEW_REQUIRED', result: { unsupported: [] }, pipelineVersion: 'x' } });
   assert.equal(w.fake.dec.length, 2);
+  // A completion that does not say what could be read (no `unsupported` list) counts as incomplete.
+  await w.reviewFor(null).onScreeningCompleted({ issueId: '10001', screening: { screeningId: w.fake.items.get('10001').screening_id, fp: w.fake.items.get('10001').screened_fp, outcome: 'REVIEW_REQUIRED', result: {}, pipelineVersion: 'x' } });
+  assert.deepEqual([w.fake.dec.length, w.fake.dec.at(-1).decision], [3, 'APPROVAL_INVALIDATED']);
 });
 
 test('a rejection is not silently carried over: changed content after REJECTED shows CHANGED_SINCE_DECISION', async () => {

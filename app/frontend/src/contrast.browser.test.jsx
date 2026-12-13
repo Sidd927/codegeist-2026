@@ -110,6 +110,9 @@ const SCREENS = {
   ),
   'issue panel (result, review, gate, separation of duties)': () => <PanelView resource={resource(F.PANEL)} onOpenDesk={noop} onRecheck={noop} />,
   'issue panel (failed check)': () => <PanelView resource={resource({ ...F.PANEL, screening: { state: 'SCREENING_FAILED', result: null } })} onRecheck={noop} />,
+  'issue panel (approved, enforcing, reviewer)': () => <PanelView resource={resource({ ...F.PANEL, review: { status: 'APPROVED', assignee: null, latest: { kind: 'human', decision: 'APPROVED', decidedBy: { name: 'Reviewer One' }, decidedAt: Date.now() }, you: { isReviewer: true } }, gate: { mode: 'enforce', allow: true, reason: 'ALLOW_APPROVED', message: 'x', policyVersion: 'g1' } })} onOpenDesk={noop} onRecheck={noop} />,
+  'settings (needs attention, both kinds)': () => inRouter(<SettingsView resource={resource({ ...F.SETTINGS, operations: { limit: 100, notices: [{ code: 'ai_model_invalid', kind: 'action' }, { code: 'screening_failed', kind: 'action', count: 2 }, { code: 'ai_budget_used_up', kind: 'recovering' }] } })} />),
+  'settings (no operational problems)': () => inRouter(<SettingsView resource={resource({ ...F.SETTINGS, operations: { limit: 100, notices: [] } })} />),
 };
 
 for (const mode of ['light', 'dark']) {

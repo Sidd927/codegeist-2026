@@ -58,7 +58,42 @@ function SodControl({ setting, onChanged, client = api }) {
   );
 }
 
-function ScreeningStatus({ s }) {
+/** Operational notices (codes and counts only): what needs an administrator, what recovers by itself. */
+export function OperationalNotices({ operations, headingLevel = 'h3' }) {
+  const T = copy.settings;
+  if (!operations || !Array.isArray(operations.notices)) return null;
+  const list = operations.notices;
+  // "Nothing needs attention" only when the server read every fact it reports and found nothing: an
+  // unreadable fact is itself a notice (…_unknown), so it can never turn into an all-clear here.
+  if (!list.length) {
+    return (
+      <SectionMessage appearance="information" title={T.operationsClearTitle} headingLevel={headingLevel}>
+        <p>{T.operationsClearBody}</p>
+      </SectionMessage>
+    );
+  }
+  const action = list.filter((n) => n.kind === 'action');
+  const recovering = list.filter((n) => n.kind !== 'action');
+  const text = (n) => (T.operations[n.code] ? T.operations[n.code](n.count ?? 0, operations.limit ?? 100) : T.operationsUnknown(n.code));
+  return (
+    <SectionMessage appearance={action.length ? 'warning' : 'information'} title={T.operationsTitle} headingLevel={headingLevel}>
+      {[['action', action], ['recovering', recovering]].map(([kind, items]) =>
+        items.length ? (
+          <div key={kind} className="a25-notices">
+            <p className="a25-notices__kind">{T.operationsKind[kind]}</p>
+            <ul className="a25-settings__notices">
+              {items.map((n) => (
+                <li key={n.code}>{text(n)}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null,
+      )}
+    </SectionMessage>
+  );
+}
+
+function ScreeningStatus({ s, migration = null }) {
   const T = copy.settings;
   const [msg, setMsg] = useState(null);
   const states = Object.entries(s.countsByState ?? {});
@@ -80,6 +115,16 @@ function ScreeningStatus({ s }) {
           <div>
             <dt>{T.spendLabel}</dt>
             <dd>{T.spendValue(s.aiSpend.usedMicros, s.aiSpend.capMicros)}</dd>
+          </div>
+        ) : null}
+        {migration && Object.keys(migration.counts ?? {}).length ? (
+          <div>
+            <dt>{T.migrationLabel}</dt>
+            <dd>
+              {T.migrationValue(migration.counts)}
+              {migration.paused ? <span className="a25-block a25-subtle a25-small">{T.migrationPaused}</span> : null}
+              {T.migrationWaiting[migration.waitingForAi] ? <span className="a25-block a25-subtle a25-small">{T.migrationWaiting[migration.waitingForAi]}</span> : null}
+            </dd>
           </div>
         ) : null}
         <div>
@@ -152,16 +197,22 @@ function ReviewStatus({ r, onChanged }) {
 
 // Deep links (/settings/<section>) land on the section's heading, for keyboard and screen-reader users too.
 const SECTION_HEADING = { gate: 'a25-gate-title', record: 'a25-record-title', review: 'a25-review-settings-title', checks: 'a25-screening-title' };
+/** Which section below each summary line belongs to. */
+const SECTION_OF = { scope: 'checks', people: 'review', ai: 'checks', record: 'record', gate: 'gate' };
+/** Move to a section's heading (scroll and focus, for keyboard and screen-reader users too). */
+function jumpTo(section) {
+  const h = document.getElementById(SECTION_HEADING[section]);
+  if (!h) return;
+  h.setAttribute('tabindex', '-1');
+  h.scrollIntoView?.({ block: 'start' });
+  h.focus({ preventScroll: true });
+}
 
 export function SettingsView({ resource, gate = null, record = null, section = null }) {
   const { status, data, error, reload, refresh } = resource;
   useEffect(() => {
     if (status !== 'success' || !SECTION_HEADING[section]) return;
-    const h = document.getElementById(SECTION_HEADING[section]);
-    if (!h) return;
-    h.setAttribute('tabindex', '-1');
-    h.scrollIntoView?.({ block: 'start' });
-    h.focus({ preventScroll: true });
+    jumpTo(section);
   }, [status, section]);
   return (
     <div className="a25-page a25-settings">
@@ -179,11 +230,22 @@ export function SettingsView({ resource, gate = null, record = null, section = n
         ))}
       {status === 'success' && (
         <>
+          <div className="a25-settings__attention">
+            <OperationalNotices operations={data.operations} headingLevel="h2" />
+          </div>
           <ul className="a25-settings__list" aria-label={copy.settings.sectionsLabel}>
             {data.sections.map((s) => (
               <li key={s.key} className="a25-settings__item">
                 <div className="a25-settings__text">
-                  <h2 className="a25-settings__title">{copy.settings.sections[s.key].title}</h2>
+                  <h2 className="a25-settings__title">
+                    {SECTION_OF[s.key] ? (
+                      <button type="button" className="a25-linkbutton a25-settings__jump" onClick={() => jumpTo(SECTION_OF[s.key])}>
+                        {copy.settings.sections[s.key].title}
+                      </button>
+                    ) : (
+                      copy.settings.sections[s.key].title
+                    )}
+                  </h2>
                   <p className="a25-subtle">{copy.settings.sections[s.key].body}</p>
                 </div>
                 <Lozenge>{copy.settings.status[s.status] ?? s.status}</Lozenge>
@@ -194,7 +256,7 @@ export function SettingsView({ resource, gate = null, record = null, section = n
           {gate}
           {record}
           {data.review ? <ReviewStatus r={data.review} onChanged={refresh} /> : null}
-          {data.screening ? <ScreeningStatus s={data.screening} /> : null}
+          {data.screening ? <ScreeningStatus s={data.screening} migration={data.textMigration} /> : null}
           <dl className="a25-settings__meta a25-small">
             <div>
               <dt>{copy.settings.environment}</dt>

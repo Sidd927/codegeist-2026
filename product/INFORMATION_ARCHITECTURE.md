@@ -103,13 +103,13 @@ States are defined in [DATA_AND_SECURITY_MODEL.md §2](DATA_AND_SECURITY_MODEL.m
 | NOT_SCREENED | Not checked yet | default | block |
 | SCREENING | Checking… | inprogress | block |
 | SCREENING_FAILED | Check failed | removed | block |
-| CLEARED_AUTO (CLEAR) | No review needed | success | allow |
-| CLEARED_AUTO (INVENTORY_UPDATE) | Known processing | default | allow |
+| CLEARED_AUTO (CLEAR) | No concern found (an automatic result, not an approval: a protected transition still needs a reviewer's approval) | success | block (NO_REVIEW_DECISION) |
+| CLEARED_AUTO (INVENTORY_UPDATE) | Known processing | default | block (NO_REVIEW_DECISION) |
 | NEEDS_INFO | Needs information | moved | block (policy) |
 | PENDING_REVIEW (REVIEW_REQUIRED) | Review required | moved | block |
 | PENDING_REVIEW (DPIA_LIKELY) | DPIA likely | removed (bold) | block |
 | APPROVED | Approved | success | allow |
-| APPROVED_WITH_CONDITIONS | Approved with conditions | success + condition count | allow |
+| APPROVED_WITH_CONDITIONS | Approved with conditions | success + condition count | block until the conditions are confirmed |
 | NEEDS_MORE_INFORMATION (was CHANGES_REQUESTED) | More information requested | moved | block |
 | REJECTED | Rejected | removed | block |
 | STALE → APPROVAL_STALE | Approval invalidated | removed (bold) | block |
@@ -122,6 +122,6 @@ States are defined in [DATA_AND_SECURITY_MODEL.md §2](DATA_AND_SECURITY_MODEL.m
 > **M4 amendment:** the gate is live (policy `g1`):
 > - Every row blocks except a verified human APPROVED decision (direct or carried over) on the current text. CLEAR / INVENTORY_UPDATE **block** on protected transitions, and APPROVED_WITH_CONDITIONS blocks until conditions are confirmed.
 > - Gate reason vocabulary: 23 codes, in [M4_ENFORCE_RESULTS.md §4](M4_ENFORCE_RESULTS.md); short labels in the copy deck under `copy.gate.reasons`.
-> - Gate verdicts: Allowed, Blocked, Would allow and Would block. The last two only appear in monitoring, which is always labelled "not blocking".
+> - Gate verdicts: Allowed, Blocked, Would allow and Would block. The last two only appear in monitoring. The panel and workspace label them *Would be allowed* / *Would be blocked* with "Monitoring: nothing is blocked yet." (Stage E).
 
 Monitor mode overrides every "block" to "allow + logged", with a banner.

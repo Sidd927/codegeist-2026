@@ -90,7 +90,7 @@ export const GATE_OVERVIEW = {
 };
 
 export const RECORD_STATUS = {
-  signing: 'v3', currentKey: { kid: 'k2ef06b1c223f8666', fingerprint: 'ab12 '.repeat(15) + 'ab12' }, legacyKey: true,
+  signing: 'v3', siteId: '0f1e2d3c-4b5a-4968-8776-655443322110', currentKey: { kid: 'k2ef06b1c223f8666', fingerprint: 'ab12 '.repeat(15) + 'ab12' }, legacyKey: true,
   keys: [{ kid: 'k2ef06b1c223f8666', fingerprint: 'x', registeredAt: 't', trusted: true, current: true, endorsedByPredecessor: null }],
   head: 7, counts: { decisions: 7, records: 7, assignments: 2 },
   lastExport: { at: NOW - 3600000, headSeq: 5, digest: 'd' }, lastVerify: { at: NOW - 60000, outcome: 'verified', headSeq: 7 }, lastRestore: null,
