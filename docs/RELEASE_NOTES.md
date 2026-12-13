@@ -18,6 +18,7 @@
 - **Enforce.**
   - The *Article25 privacy gate* is a Jira workflow validator for any transition, with **Monitoring** (records what it would block) and **Enforcing** (blocks, failing closed).
   - Approvals are invalidated when the text gains new privacy signals, when an edit after an AI-assisted approval could only be checked rule-based, when the text grows past what Article25 checks, when content it cannot read as text is added, or when an updated check of the same text finds something new.
+  - An edit after which the re-check finds nothing new carries the approval over, with the reason in History. An AI-assisted re-check can list a signal it did not list before, even for a small wording change; the approval is then invalidated and History names the signal (fail closed).
   - Verified coverage shows which transitions carry the gate.
 - **Record, verify and recover.**
   - Ed25519-signed decision records in a hash chain.
@@ -27,6 +28,7 @@
   - Records beyond 5,000 are read, verified, exported and restored in full. Reads are paged by size to stay within Forge SQL's per-query memory and response limits, tested on TiDB with those limits applied.
   - Archive fields are checked for their exact form before anything is printed, so a crafted archive cannot paint a false result on screen.
   - A verified two-step restore after a reinstall.
+- **Findings at a glance.** The panel's *Key signals* chips show high-severity findings and sharing. A recipient is marked *New to this project* only when an approved-vendor list is configured and the recipient is not on it. The Inbox counts findings the same way as the panel (open questions are listed separately).
 - **Get started.** A live setup checklist for administrators that never claims protection the workflow scan didn't find.
 - **Clear next steps.** The issue panel summarises the review status, what a protected transition does right now, and the next step: the same sentence Jira shows when it refuses the transition. Reviewers get **Review in Article25** as the main action. A decision is shown as *recorded and signed*, or as *signature pending* while its record is still being written; it is never shown as complete before it is signed. Settings opens with what needs attention, grouped by whether an administrator must act.
 - **Operations.** Jira events that arrive before the database is ready (a fresh install or an upgrade) are kept and screened once it is. Each scheduled maintenance step runs on its own, so one failure no longer skips the others. Re-checks after a restore are queued in batches and retried if queueing fails. An AI model that Forge does not offer is never called or charged. Settings shows what needs attention and whether it recovers by itself.

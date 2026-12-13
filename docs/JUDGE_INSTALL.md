@@ -1,12 +1,6 @@
-> **⚠️ DRAFT: NOT YET REHEARSED ON A CLEAN SITE.** Updated for the final release on 23 Nov 2026.
->
-> Still to do before submission:
-> - the **install link**: it exists only after a production deploy with Distribution → Sharing, and both need the owner's approval;
-> - a run of this guide on a clean site (`docs/CLEAN_SITE_REHEARSAL.md`).
->
-> The test texts and their rule-based results below were checked with the app's own rules engine. A step-by-step checklist with the exact screens and expected results is in [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md). AI-assisted checks may add findings; they never remove them.
-
 # Installing and trying Article25 (judges)
+
+This guide was run end to end with the production release (1.1.0) on a new Jira Cloud site on 14 Dec 2026: see [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md). A step-by-step checklist with the exact screens and expected results is in [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md). The test texts below were checked with the app's own rules engine; AI-assisted checks may add findings, and they never remove them.
 
 **Time:** about 10 minutes.
 
@@ -17,7 +11,7 @@
 Confluence is not needed.
 
 ## 1. Install
-1. Open the install link: **[INSTALL LINK: generated when Distribution = Sharing]**.
+1. Open the install link: **[Install Article25 on your Jira site](https://developer.atlassian.com/console/install/a2030a0d-5fd0-4ace-8ff5-7cdbfdba0cd1?signature=AYABeN5GTDqN9d%2Fax8uX77%2FqjW8AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBClMAmkR2XTTixmaDNOhQgwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDKWp1L1pwUmNJWXE1wIBEIA7deh6jmwG1Bpnw%2FW0FoqN335yhaeojh74uyUfAEw%2BnhBx9oMAW66f7CUVNDNuy0Ojcy%2FQ2Rkqf%2FNEGj4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEOs%2FYNpIBoiH%2BWaOMnUn%2FpAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMXK4%2BN2I%2BybPba10fAgEQgDufvjbo0ooAvm0ubfLEAQ2gV%2FtWjqhfXyTk5T7idDcc555ab0K0fIs777jeEJgQRmRamu6LL0yhJTxewQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAcFzClltWnoX5ZsaYb%2FPiAMAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxtU3lnYDqd%2F0y8X94CARCAO7Df5DeZajecrPIhoaI3wETedIy6HX%2FTgdQZsYivLTvI7D6TWhTtUqprzPZP7Bq4%2Fn1GfQi0kuhLSYXRAgAAAAAMAAAQAAAAAAAAAAAAAAAAAED0CzIXM5oE%2BDfcV67Vj1H%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKkNCkBzlQWo5dRMNpz3RvRZfVQgufXWM6znGv0JtqzEMyF%2F48%2BrEPbsgywWKACW0qrxcGhdBTaXsJiJbP5DWQfAE8%3D&product=jira)**. The page names the developer as *Siddhant Patil (Individual developer)*.
 2. Choose your site and **Jira**.
 3. Review the permissions and accept:
 
@@ -33,20 +27,19 @@ Confluence is not needed.
    - If AI is unavailable or over a limit, checks fall back to rules only. The panel says which mode produced each result.
 
 ## 2. Set up (site admin, about 5 minutes)
-1. **Reviewer group.** In *Admin → Groups*, create the group **`article25-reviewers`** and add yourself.
+1. **Reviewer group.** In Atlassian Administration (*admin.atlassian.com → Directory → Groups*), create the group **`article25-reviewers`** and add yourself.
 2. **Open the desk.** *Apps → Article25*. As a site admin you see **Get started**: each required step, what Article25 found just now, and a link to the exact setting.
    - If a page says *"Article25 is setting up"*, wait a few seconds and choose **Try again**.
-   - That only happens in the first minute after installing.
+   - In the first minute after installing, *Protect a workflow transition* can briefly say *Not ready (database or signing key is missing)*. Reload the page; it then shows *Not protected* until you add the gate.
 3. **Single-person trial: separation of duties.** It is on by default: nobody can decide on a work item they reported or are assigned to.
    - If you are the only tester, you will be the reporter of your test work item.
    - In that case, go to *Settings → Review → Separation of duties → Turn off*. The change is audited.
    - Turn it back on afterwards.
 4. **Protect a transition.** In your **test** project's workflow:
-   - select the transition into *In Progress*;
-   - choose **Rules → Validate details → Marketplace rules → Article25 privacy gate**;
-   - choose **Update workflow**.
+   - **Team-managed space** (the default for a new site): *Space settings → Work types →* a work type such as *Task* *→ Edit workflow*. Select the transition into *In Progress* (on a new board it is the *Any* transition), choose **Validate details → Article25 privacy gate → Add**, then **Update workflow**. Jira asks whether to apply it to all work types that use the workflow.
+   - **Company-managed project:** open the workflow, select the transition into *In Progress* and choose **Rules → Validate details → Marketplace rules → Article25 privacy gate**, then **Update workflow**.
 
-   Company-managed and team-managed projects are both supported. Then check *Settings → Workflow gate*: the workflow should be listed as **Complete**.
+   Then check *Settings → Workflow gate*: the workflow should be listed as **Complete**.
 5. **Choose the mode.** The gate starts in **Monitoring**: it records what it would block but blocks nothing.
    - To see it block, choose **Start enforcing** in *Settings → Workflow gate*. This is audited, and you can switch back at any time.
    - Before enforcing, check which transitions are listed: enforcing affects every transition that carries the gate.
@@ -57,7 +50,7 @@ The names in these texts are invented.
 1. **Create a work item** in the test project.
    - **Summary:** *Add session replay to checkout with Fernwick*
    - **Description:** *Record checkout sessions to understand where shoppers drop off. Group shoppers who abandon carts containing prescription items for a follow-up campaign.*
-2. **Open the panel.** Use the apps icon under the work item's title and choose **Article25 privacy**. It usually shows a result within 30 seconds; if not, choose **Re-check**.
+2. **Open the panel.** *Article25 privacy* appears below the description; if it does not, use the apps icon under the work item's title and choose **Article25 privacy**. It usually shows a result within 30 seconds; if not, choose **Re-check**.
    - Expected: **DPIA likely**, with quoted findings for *health data*, *systematic monitoring* and *behavioural data*.
    - The status box under the outcome shows three rows:
      - **Review:** *Awaiting review*;
@@ -77,7 +70,7 @@ The names in these texts are invented.
 6. **Change the text.** Add this sentence to the description: *Send shopper email addresses to Tidepost for follow-up texts.*
    - Within about 30 seconds the approval is **invalidated**: contact data is new.
    - The gate blocks again until a reviewer re-approves.
-   - A harmless edit, such as fixing a typo, keeps the approval, and the record says why.
+   - When a later edit leaves the re-check with nothing new, the approval is **carried over** and History says why. The AI-assisted re-check can list a signal it did not list before, even after a small wording change. The approval is then invalidated and History names that signal: Article25 never carries an approval over a signal a reviewer has not seen approved. A short, plain text (for example a newsletter sign-up form that collects email addresses for Mailjet) shows the carry-over most reliably.
 7. **See the record.**
    - *Record* lists every decision with its signature.
    - *Settings → Decision record and recovery* → **Verify the whole record**, then **Download signed archive**.
@@ -114,4 +107,4 @@ node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json --finger
 - **Before uninstalling,** download a signed archive if you want to keep the decisions.
 - **Remove the gate from your workflows first.** Jira blocks transitions whose validator app is missing.
 
-**Privacy policy:** [PUBLIC URL: pending your approval]
+**Privacy policy:** [docs/privacy-policy.md](https://github.com/Sidd927/codegeist-2026/blob/main/docs/privacy-policy.md). **Support:** sidtheone007.hak@gmail.com.
