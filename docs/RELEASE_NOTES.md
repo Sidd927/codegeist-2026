@@ -41,10 +41,10 @@
 - Email addresses, phone, card and other long numbers, and IPv4 addresses are detected by pattern and replaced with markers in everything Article25 derives from the text or the AI, before it is stored or shown. This covers excerpts, recipient and destination names, retention periods, purposes, questions and the signals kept with decisions. The AI's free-text list of data subjects is no longer kept. See [privacy-data-inventory.md](privacy-data-inventory.md).
 
 ## Quality
-- 411 backend tests, 136 UI tests with axe accessibility checks, and 30 real-browser colour-contrast checks (Atlassian light and dark tokens).
+- 411 backend tests, 140 UI tests with axe accessibility checks, and 30 real-browser colour-contrast checks (Atlassian light and dark tokens).
 - SQL integration tests that run the real repositories against TiDB v8.5.1 with Forge SQL's per-query limits (run separately; see `app/test/sql/`).
 - Lint, a permission-freeze guard and bundle budgets, all in CI.
-- Live testing on a development site with synthetic data, including uninstall → reinstall → restore → verify in an isolated environment. See `submission/FINAL_VERIFICATION_REPORT.md`.
+- Live testing on a development site with synthetic data, including uninstall → reinstall → restore → verify in an isolated environment, and the full 13-step judge journey on the production release on a new Jira Cloud site (14 Dec 2026). See [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md) and `submission/FINAL_VERIFICATION_REPORT.md`.
 
 ## Known limitations
 - **Rule-based checks have limited recall**, and they are labelled as such. AI-assisted checks find more, but no accuracy claim is made: the evaluation set is small and synthetic.

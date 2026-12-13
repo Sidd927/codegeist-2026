@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" width="1200" height="860" role="img" aria-labelledby="t d">
+  <title id="t">Article25 architecture</title>
+  <desc id="d">Jira Cloud surfaces call Article25 functions on Atlassian Forge, which use Forge SQL, the Forge LLM and an encrypted Ed25519 key. Signed archives are verified outside Jira with a command-line verifier.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .zone { fill: #f7f8f9; stroke: #dcdfe4; stroke-width: 1.5; }
+    .box { fill: #ffffff; stroke: #b7bec9; stroke-width: 1.3; }
+    .boxb { fill: #e9f2ff; stroke: #0c66e4; stroke-width: 1.3; }
+    .boxr { fill: #ffeceb; stroke: #c9372c; stroke-width: 1.3; }
+    .zt { font: 700 16px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #172b4d; letter-spacing: 0.03em; }
+    .bt { font: 600 14.5px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #172b4d; }
+    .bp { font: 400 13px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #44546f; }
+    .mono { font: 500 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #44546f; }
+    .lbl { font: 500 11.5px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #626f86; }
+    .arrow { stroke: #8590a2; stroke-width: 1.8; fill: none; }
+    .title { font: 700 22px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #172b4d; }
+    .sub { font: 400 14px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #626f86; }
+  </style>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8590a2"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="860"/>
+  <text class="title" x="30" y="44">Architecture</text>
+  <text class="sub" x="30" y="68">Everything runs on Atlassian Forge. Three read-only Jira scopes, no egress, nothing written to Jira.</text>
+
+  <!-- zones -->
+  <rect class="zone" x="30" y="90" width="270" height="570" rx="10"/>
+  <text class="zt" x="50" y="120">JIRA CLOUD</text>
+  <rect class="zone" x="340" y="90" width="500" height="570" rx="10"/>
+  <text class="zt" x="360" y="120">ARTICLE25 ON FORGE · NODE.JS 24</text>
+  <rect class="zone" x="880" y="90" width="290" height="570" rx="10"/>
+  <text class="zt" x="900" y="120">FORGE PLATFORM</text>
+
+  <!-- Jira -->
+  <rect class="box" x="50" y="140" width="230" height="74" rx="6"/>
+  <text class="bt" x="66" y="170">Work item created or edited</text>
+  <text class="bp" x="66" y="192">issue and lifecycle events</text>
+
+  <rect class="box" x="50" y="250" width="230" height="74" rx="6"/>
+  <text class="bt" x="66" y="280">Issue panel</text>
+  <text class="bp" x="66" y="302">Article25 privacy · Custom UI</text>
+
+  <rect class="box" x="50" y="360" width="230" height="74" rx="6"/>
+  <text class="bt" x="66" y="390">Global page</text>
+  <text class="bp" x="66" y="412">desk: Inbox, Record, Settings</text>
+
+  <rect class="boxr" x="50" y="470" width="230" height="74" rx="6"/>
+  <text class="bt" x="66" y="500">Workflow transition</text>
+  <text class="bp" x="66" y="522">Article25 privacy gate</text>
+
+  <text class="bp" x="50" y="590">Article25 reads work-item text,</text>
+  <text class="bp" x="50" y="610">group membership and workflows.</text>
+  <text class="bt" x="50" y="634">It writes nothing to Jira.</text>
+
+  <!-- Article25 -->
+  <rect class="boxb" x="360" y="140" width="460" height="74" rx="6"/>
+  <text class="bt" x="376" y="168">Trigger → queue → screening consumer</text>
+  <text class="bp" x="376" y="192">text extraction · versioned rules engine (sets the outcome)</text>
+  <text class="bp" x="376" y="208">optional AI extraction: every quote verified against the text</text>
+
+  <rect class="boxb" x="360" y="250" width="460" height="184" rx="6"/>
+  <text class="bt" x="376" y="278">Resolvers → services</text>
+  <text class="bp" x="376" y="304">screening results and the review workspace</text>
+  <text class="bp" x="376" y="326">decisions bound to the text's fingerprint</text>
+  <text class="bp" x="376" y="348">separation of duties · reviewer group check</text>
+  <text class="bp" x="376" y="370">ledger: Ed25519-signed hash chain</text>
+  <text class="bp" x="376" y="392">verify · export · two-step restore</text>
+  <text class="bp" x="376" y="414">gate mode and settings changes, audited</text>
+
+  <rect class="boxr" x="360" y="470" width="460" height="74" rx="6"/>
+  <text class="bt" x="376" y="498">gate-fn (workflow validator)</text>
+  <text class="bp" x="376" y="522">one SQL snapshot + signature check → allow or refuse;</text>
+  <text class="bp" x="376" y="538">anything it cannot verify is refused (fail closed)</text>
+
+  <rect class="box" x="360" y="570" width="460" height="64" rx="6"/>
+  <text class="bt" x="376" y="597">Scheduled reconciler (5 min) + maintenance queue</text>
+  <text class="bp" x="376" y="618">re-queues stuck checks · signs pending decisions · migrations</text>
+
+  <!-- platform -->
+  <rect class="box" x="900" y="140" width="250" height="74" rx="6"/>
+  <text class="bt" x="916" y="168">Forge LLM (optional)</text>
+  <text class="mono" x="916" y="190">claude-haiku-5-5</text>
+  <text class="bp" x="916" y="207">300 checks a day · USD 5 cap</text>
+
+  <rect class="box" x="900" y="250" width="250" height="294" rx="6"/>
+  <text class="bt" x="916" y="278">Forge SQL</text>
+  <text class="bp" x="916" y="304">work items and screenings</text>
+  <text class="bp" x="916" y="326">(excerpts only, identifiers redacted;</text>
+  <text class="bp" x="916" y="348">work-item text is never stored)</text>
+  <text class="bp" x="916" y="378">decisions and the signed chain</text>
+  <text class="bp" x="916" y="400">assignments · settings history</text>
+  <text class="bp" x="916" y="422">gate checks · AI spend account</text>
+  <text class="bp" x="916" y="452">additive migrations, applied</text>
+  <text class="bp" x="916" y="474">by the maintenance queue</text>
+
+  <rect class="box" x="900" y="570" width="250" height="64" rx="6"/>
+  <text class="bt" x="916" y="597">Encrypted variable</text>
+  <text class="bp" x="916" y="618">Ed25519 record key</text>
+
+  <!-- arrows Jira -> Article25 -->
+  <path class="arrow" d="M282,177 L358,177" marker-end="url(#ah)"/>
+  <path class="arrow" d="M282,287 L358,287" marker-end="url(#ah)"/>
+  <path class="arrow" d="M282,397 L358,397" marker-end="url(#ah)"/>
+  <path class="arrow" d="M282,507 L358,507" marker-end="url(#ah)"/>
+  <!-- Article25 -> platform -->
+  <path class="arrow" d="M822,177 L898,177" marker-end="url(#ah)"/>
+  <path class="arrow" d="M822,200 L858,200 L858,282 L898,282" marker-end="url(#ah)"/>
+  <path class="arrow" d="M822,342 L898,342" marker-end="url(#ah)"/>
+  <path class="arrow" d="M822,507 L898,507" marker-end="url(#ah)"/>
+  <path class="arrow" d="M822,602 L898,602" marker-end="url(#ah)"/>
+  <text class="lbl" x="836" y="497">read</text>
+  <text class="lbl" x="836" y="592">sign</text>
+
+  <!-- outside Jira -->
+  <rect class="zone" x="30" y="690" width="1140" height="128" rx="10"/>
+  <text class="zt" x="50" y="720">OUTSIDE JIRA</text>
+  <rect class="box" x="50" y="736" width="330" height="64" rx="6"/>
+  <text class="bt" x="66" y="763">Signed archive (.json)</text>
+  <text class="bp" x="66" y="784">Settings → Download signed archive</text>
+  <path class="arrow" d="M382,768 L438,768" marker-end="url(#ah)"/>
+  <rect class="box" x="440" y="736" width="430" height="64" rx="6"/>
+  <text class="mono" x="456" y="763">node app/scripts/verify-archive.mjs</text>
+  <text class="mono" x="456" y="784">  archive.json --fingerprint … --site …</text>
+  <path class="arrow" d="M872,768 L928,768" marker-end="url(#ah)"/>
+  <rect class="box" x="930" y="736" width="220" height="64" rx="6"/>
+  <text class="bt" x="946" y="763">exit 0: VALID</text>
+  <text class="bp" x="946" y="784">only with pinned key and site</text>
+
+  <text class="sub" x="30" y="846">Scopes: read:jira-work · read:jira-user · read:workflow:jira. Custom UI in React with Atlassian Design System tokens, light and dark.</text>
+</svg>
