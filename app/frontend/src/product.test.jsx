@@ -105,3 +105,27 @@ describe('Review workspace header', () => {
     expect(within(head).getByText('Awaiting review')).toBeTruthy();
   });
 });
+
+// Rehearsal finding (14 Dec 2026): after an approval was invalidated, an already-approved recipient
+// still carried a "New" badge (it meant "not on an approved-vendor list", and none was configured),
+// and the key-signal chips were labelled "What's new". Both read as "new since the approval".
+describe('key signals and the new-to-project badge', () => {
+  const base = { certainty: 'stated', provenance: 'ai', excerpt: 'Send shopper email addresses to Tidepost' };
+  it('shows no badge for a recipient when there is no approved-vendor list to be new against', async () => {
+    const { FindingsList } = await import('./shared/components/Screening.jsx');
+    render(<FindingsList findings={[{ ...base, id: 'f1', index: 1, kind: 'external_sharing', signal: 'Tidepost', severity: 'medium', isNew: true, detail: 'no_approved_list' }]} />);
+    expect(screen.queryByText('New to this project')).toBeNull();
+    expect(screen.getByText(/no approved-vendor list yet/)).toBeTruthy();
+  });
+  it('shows the badge when the recipient is not on a configured approved list', async () => {
+    const { FindingsList } = await import('./shared/components/Screening.jsx');
+    render(<FindingsList findings={[{ ...base, id: 'f2', index: 1, kind: 'external_sharing', signal: 'Tidepost', severity: 'medium', isNew: true, detail: 'not_approved' }]} />);
+    expect(screen.getByText('New to this project')).toBeTruthy();
+  });
+  it('labels the chips as key signals, not as what is new', async () => {
+    const { DeltaChips } = await import('./shared/components/Screening.jsx');
+    render(<DeltaChips findings={[{ ...base, id: 'f3', index: 1, kind: 'sensitive_data', signal: 'health', severity: 'high', isNew: false }]} />);
+    expect(screen.getByRole('list', { name: 'Key signals' })).toBeTruthy();
+    expect(screen.queryByText("What's new")).toBeNull();
+  });
+});

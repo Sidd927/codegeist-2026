@@ -86,7 +86,7 @@ export const copy = {
       model_invalid: 'The configured AI model is not offered by Forge, so no AI call was made.',
       ok: '',
     },
-    whatsNew: "What's new",
+    whatsNew: 'Key signals',
   },
 
   reasons: {
@@ -133,7 +133,7 @@ export const copy = {
     certainty: { stated: 'Stated', implied: 'Implied', possible: 'Possible concern', question: 'Question' },
     severity: { high: 'High', medium: 'Medium', low: 'Low', info: 'Info' },
     provenance: { ai: 'Found by AI · quote verified', rules: 'Found by rules' },
-    new: 'New',
+    new: 'New to this project',
   },
 
   panel: {

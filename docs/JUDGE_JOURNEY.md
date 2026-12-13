@@ -30,30 +30,30 @@ Teams describe new features in Jira long before anyone asks whether they process
      - *Blocked now* or *Allowed now* when the gate is enforcing;
      - *Would be blocked* or *Would be allowed* while it is monitoring, marked *Monitoring: nothing is blocked yet*.
    - **Next step**: the same sentence Jira shows when it refuses the transition. While the gate is monitoring, it starts with *When the gate enforces:*.
-4. **What's new** and the numbered findings, each with its quote and whether rules or AI found it.
+4. **Key signals** (high-severity findings, sharing, and anything new to this project's approved-vendor list) and the numbered findings, each with its quote and whether rules or AI found it. *New to this project* appears only when an approved-vendor list is configured and the recipient is not on it.
 5. **Review in Article25** (the main button, for reviewers) or **Open in review desk** (for everyone else), and **Re-check**.
 
 ## Judge journey checklist
 
 Set-up, timings and test texts are in [JUDGE_INSTALL.md](JUDGE_INSTALL.md). Each row lists the screen and the expected result. The last column says how this was verified:
-- **local browser**: the real frontend and backend services, on in-memory data with a simulated Jira, in Chromium;
-- **live**: on a Forge development site.
+- **live (production)**: the production release (1.1.0) installed through the public Sharing link on a new Jira Cloud site that had never had Article25, on 14 Dec 2026. The full log is in [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md);
+- **automated**: unit, UI or CLI tests in `npm run check`.
 
 | # | Step | Screen | Expected | Verified |
 |---|---|---|---|---|
-| 1 | Understand the product | README, this page, *Overview* | The loop Detect → Review → Decide → Enforce → Record, with an example review | local browser |
-| 2 | Install | Install link, permission screen | Three read-only Jira scopes; nothing is written to Jira | live in earlier stages; the production link is pending |
-| 3 | Set up | *Overview → Get started* | Reviewer group *You are a member*; signing *Configured*; *Protect a workflow transition* shows *Not protected* until the gate is added, then *Protected*. *Settings → Needs attention* lists anything else to fix | local browser (Get started, Settings); live in earlier stages (workflow gate) |
-| 4 | Create a work item | Jira, using the test text | — | live in earlier stages |
-| 5 | See the screening | Panel | **DPIA likely**, quoted findings for health data, systematic monitoring and behavioural data; *Review: Awaiting review*; *Protected transitions: Blocked now* (enforcing) or *Would be blocked* (monitoring) | local browser |
-| 6 | Understand the findings | Panel → *How this was decided* | The rule that fired (R-SENS-2) and the rules version; rules, not the AI, set the outcome | local browser |
-| 7 | Open the review | Panel → **Review in Article25**, or *Inbox* | The workspace header shows *Check: DPIA likely* and *Review: Awaiting review*. Selecting a finding highlights its words | local browser |
-| 8 | Decide | Workspace → *Approve*, rationale → **Record decision** | *Decision recorded and signed*; History shows the decision with *Signed record · Ed25519*. If signing is still pending it says *signature pending*, and an enforcing gate keeps refusing the transition | local browser (signed); automated (pending) |
-| 9 | Transition blocked without approval | Jira, enforcing, before step 8 | Jira refuses with *"Article25: This work item needs a privacy review…"* | live in earlier stages |
-| 10 | Transition allowed after approval | Jira, after step 8 | Allowed. The panel shows *Allowed now* and *Next step: Nothing to do…* | local browser (gate verdict); live in earlier stages (Jira transition) |
-| 11 | Change the text | Jira, add the email sentence | The panel shows *Approval invalidated*, with *Contact details* new, usually within about 30 s; the gate blocks again | local browser (the result); live in earlier stages (the timing) |
-| 12 | Inspect the signed record | *Record* | Both decisions (*Approved*, then *Approval invalidated* by Article25), each with its Ed25519 key ID | local browser |
-| 13 | Export and verify | *Settings → Decision record and recovery* → **Verify the whole record**, **Download signed archive**; then the offline command | *Verified*; the CLI prints `RESULT: VALID and complete` with exit code 0 only when both `--fingerprint` and `--site` are given | automated (the CLI test suite); live in earlier stages (export) |
+| 1 | Understand the product | README, this page, *Overview* | The loop Detect → Review → Decide → Enforce → Record, with an example review | live (production) |
+| 2 | Install | Install link, permission screen | Three read-only Jira scopes (*View Jira issue data*, *View user profiles*, *View workflows*); nothing is written to Jira | live (production) |
+| 3 | Set up | *Overview → Get started* | Reviewer group *You are a member*; signing *Configured*; *Protect a workflow transition* shows *Not protected* until the gate is added, then *Protected*. *Settings → Needs attention* lists anything else to fix. In the first minute after install it can briefly show *Not ready*; reload | live (production) |
+| 4 | Create a work item | Jira, using the test text | — | live (production) |
+| 5 | See the screening | Panel | **DPIA likely**, quoted findings for health data, systematic monitoring and behavioural data; *Review: Awaiting review*; *Protected transitions: Blocked now* (enforcing) or *Would be blocked* (monitoring). AI-assisted findings vary a little between runs; the outcome comes from the rules | live (production) |
+| 6 | Understand the findings | Panel → *How this was decided* | The rule that fired (R-SENS-2) and the rules version; rules, not the AI, set the outcome | live (production) |
+| 7 | Open the review | Panel → **Review in Article25**, or *Inbox* | The workspace header shows *Check: DPIA likely* and *Review: Awaiting review*. Selecting a finding highlights its words. With separation of duties on, the person who reported the work item sees *Another reviewer must decide* | live (production) |
+| 8 | Decide | Workspace → *Approve*, rationale → **Record decision** | *Decision recorded and signed*; History shows the decision with *Signed record · Ed25519*. If signing is still pending it says *signature pending*, and an enforcing gate keeps refusing the transition | live (production, signed); automated (pending) |
+| 9 | Transition blocked without approval | Jira, enforcing, before step 8 | Jira refuses with *"Article25: This work item needs a privacy review…"* | live (production) |
+| 10 | Transition allowed after approval | Jira, after step 8 | Allowed. The panel shows *Allowed now* and *Next step: Nothing to do…* | live (production) |
+| 11 | Change the text | Jira, add the email sentence | The panel shows *Approval invalidated*, with *Contact details* new, usually within about 30 s; the gate blocks again | live (production, about 30 s) |
+| 12 | Inspect the signed record | *Record* | Both decisions (*Approved*, then *Approval invalidated* by Article25), each with its Ed25519 key ID | live (production) |
+| 13 | Export and verify | *Settings → Decision record and recovery* → **Verify the whole record**, **Download signed archive**; then the offline command | *Verified*; the CLI prints `RESULT: VALID and complete` with exit code 0 only when both `--fingerprint` and `--site` are given. A tampered copy gives exit 1; no pinned fingerprint gives exit 3 | live (production); automated (the CLI test suite) |
 
 ## Verification checklist by area
 
@@ -61,16 +61,16 @@ Levels used:
 - **Source**: inspected in the code.
 - **Automated**: unit, UI or SQL tests.
 - **Browser**: the real frontend in Chromium against the real services, on in-memory data and a simulated Jira (a local tool, not part of the repository).
-- **Live**: a Forge development site. Live results come from earlier stages; nothing was run live in Stage E.
+- **Live**: the production release on a new Jira Cloud site (14 Dec 2026, [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md)), and a Forge development site in earlier stages.
 
 | Area | What must hold | Levels |
 |---|---|---|
 | Screening | Results quote the text. Rule-based results are labelled with the reason. A failed or missing check is never "clean" | Automated, Browser |
 | Review and decision | Decisions are bound to the text the reviewer saw. A conflict or stale evidence is an alert with **Reload**. A failed decision is never shown as recorded | Automated, Browser |
-| Carry-over and invalidation | An edit that adds signals invalidates the approval. A harmless edit carries it over, with the reason in History | Automated, Browser (invalidation) |
-| Enforcement | Only a verified human approval of the current text is allowed. Monitoring never blocks and is always labelled | Automated, Browser (verdicts), Live (earlier stages) |
-| Signing | Every decision gets an Ed25519 record. An unsigned decision is shown as *signature pending* and does not open the gate | Automated |
-| Export and offline verification | Exit code 0 only with a pinned fingerprint and site. Freshness is never claimed | Automated |
+| Carry-over and invalidation | An edit that adds signals invalidates the approval. An edit after which the re-check finds nothing new carries it over, with the reason in History. The AI-assisted re-check can list a signal it did not list before, even for a small wording change; the approval is then invalidated and History names the signal (fail closed) | Automated, Live (both outcomes) |
+| Enforcement | Only a verified human approval of the current text is allowed. Monitoring never blocks and is always labelled | Automated, Browser (verdicts), Live |
+| Signing | Every decision gets an Ed25519 record. An unsigned decision is shown as *signature pending* and does not open the gate | Automated, Live (signed records) |
+| Export and offline verification | Exit code 0 only with a pinned fingerprint and site. Freshness is never claimed | Automated, Live |
 | Restore and recovery | The gate stays closed during and after an incomplete restore. Re-checks after a restore are queued and retried | Automated, Browser (restore notice) |
 | AI failure | A failed call is stored as rule-based with the reason; Settings lists budget and model problems | Automated, Browser (rule-based label) |
 | Privacy handling | Logs and notices carry codes and counts only; excerpts are redacted | Automated |

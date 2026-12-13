@@ -2,7 +2,7 @@
 // Every element renders backend results; nothing here decides or infers a privacy outcome.
 import { useId, useState } from 'react';
 import { copy } from '../copy/en.js';
-import { findingLabel, findingDetail, relativeTime, reasonText } from '../findings.js';
+import { findingLabel, findingDetail, relativeTime, reasonText, isNewToProject } from '../findings.js';
 import { Lozenge, SectionMessage } from './ui.jsx';
 
 /**
@@ -93,9 +93,9 @@ export function GateVerdict({ gate }) {
     </span>
   );
 }
-/** "What's new" chips: high-severity, new-to-inventory or external-sharing findings. */
+/** "Key signals" chips: high-severity, new-to-project or external-sharing findings (not "new since approval"). */
 export function DeltaChips({ findings, label = copy.screening.whatsNew }) {
-  const chips = findings.filter((f) => f.severity === 'high' || f.isNew || f.kind === 'external_sharing').slice(0, 4);
+  const chips = findings.filter((f) => f.severity === 'high' || isNewToProject(f) || f.kind === 'external_sharing').slice(0, 4);
   if (!chips.length) return null;
   return (
     <div className="a25-delta">
@@ -132,7 +132,7 @@ export function FindingsList({ findings, limit = 4 }) {
                 {findingLabel(f)}
                 {findingDetail(f) ? <span className="a25-subtle"> · {findingDetail(f)}</span> : null}
               </span>
-              {f.isNew ? <Lozenge appearance="moved">{copy.findings.new}</Lozenge> : null}
+              {isNewToProject(f) ? <Lozenge appearance="moved">{copy.findings.new}</Lozenge> : null}
             </span>
             <q className="a25-note__quote">{f.excerpt}</q>
             <span className="a25-note__meta a25-small">

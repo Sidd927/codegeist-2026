@@ -20,6 +20,7 @@ node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json \
 - A byte-order mark at the start of the file (some editors add one) is ignored.
 - Options can come in any order, as `--option value` or `--option=value`.
 - `--legacy-key-env VAR` reads the legacy HMAC key from environment variable `VAR`. It is only needed for records made before Ed25519 signing that no signed checkpoint covers.
+- Node may first print a `MODULE_TYPELESS_PACKAGE_JSON` warning about `app/src/core/ledger.js`. It is harmless and does not change the result; add `--no-warnings` after `node` to hide it.
 
 ## Exit codes
 Use the exit code to decide whether an archive is verified. **Only 0 means verified.**
