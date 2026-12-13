@@ -8,7 +8,7 @@
 
 | # | Field or requirement | Source | Status |
 |---|---|---|---|
-| 0 | Join Codegeist 2026 on Devpost | Accept the rules and eligibility terms | **Yours**: a personal attestation |
+| 0 | Join Codegeist 2026 on Devpost | Accept the rules and eligibility terms | Done by you (14 Dec) |
 | 1 | Project name | §1 | Ready |
 | 2 | Elevator pitch (200 characters or fewer) | §2 (192 characters) | Ready |
 | 3 | Category | §3: Apps for Software Teams (Business Teams considered) | Ready |
@@ -17,7 +17,7 @@
 | 6 | Story: Inspiration, What it does, How we built it, Challenges, Accomplishments, What we learned, What's next | §6 | Ready |
 | 7 | How the project meets the technology requirement | §7 | Ready |
 | 8 | Built with | §8 | Ready |
-| 9 | Demo video under 5 minutes, public on YouTube | Final film, 4:23; kit `video/YOUTUBE_UPLOAD_KIT.md` | **Yours**: watch it once, then select the file in YouTube Studio |
+| 9 | Demo video under 5 minutes, public on YouTube | https://youtu.be/X1BcYe5Xxeg (4:23, captions, chapters) | Ready: public since 14 Dec |
 | 10 | No third-party copyrighted music or footage | `article25-film-2026/deliverables/ATTRIBUTION.md`: generated music and voice, Mixkit effects under their free licence, invented names | Ready |
 | 11 | Installation link for judges | §9 (Forge Sharing, production) | Ready; installed and tested on a new site |
 | 12 | Setup instructions | §9 and `docs/JUDGE_INSTALL.md` | Ready |

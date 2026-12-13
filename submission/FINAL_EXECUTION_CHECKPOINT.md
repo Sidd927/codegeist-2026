@@ -39,10 +39,10 @@ The working log for the final release and submission phase. It is updated as eac
 | 2 | Verification suite | done | `npm run check` exit 0: 411/411 backend, 140/140 UI, 30/30 contrast, budgets (panel 95.6 KB, desk 116.6 KB gzip) |
 | 3 | Production config, deploy and rehearsal | done | PR #11 merged; production variables set (key `k9620d032c9c3ef19`, AI 300 a day and USD 5); Sharing link; 13/13 scenarios passed live on the new site (`docs/CLEAN_SITE_REHEARSAL.md` Part 0); fixes in PR #12, merged; `e72e57a` deployed as Forge 2.1.0 |
 | 4 | README and judge docs | done, in PR | README rebuilt (20 sections less the video, added once it is public); `docs/DEVELOPMENT.md`; original diagrams `docs/assets/*.svg`; 12 production screenshots |
-| 5 | Film review and YouTube | film reviewed, upload waiting for the owner | No material issue in the film. Kit: `submission/video/YOUTUBE_UPLOAD_KIT.md`; thumbnail `submission/assets/youtube-thumbnail.png`. The 45.7 MB file exceeds the browser tool's 10 MB upload limit, so the owner selects it in YouTube Studio |
+| 5 | Film review and YouTube | done: public at https://youtu.be/X1BcYe5Xxeg | No material issue in the film. Kit: `submission/video/YOUTUBE_UPLOAD_KIT.md`; thumbnail `submission/assets/youtube-thumbnail.png`. The 45.7 MB file exceeds the browser tool's 10 MB upload limit, so the owner selects it in YouTube Studio |
 | 6 | Devpost gallery | done | `submission/assets/devpost/` (9 images, 3000 × 2000) and `MANIFEST.md` |
 | 7 | Devpost copy | done | `submission/DEVPOST_FINAL_SUBMISSION.md` (category: Apps for Software Teams; bonus: none) |
-| 8 | Devpost form | waiting for the owner | The account had not joined Codegeist 2026. Joining means accepting the rules and eligibility terms, which is the owner's personal attestation. No Article25 project exists yet, so creating one is not a duplicate |
+| 8 | Devpost form | in progress | The owner joined Codegeist 2026 and solved the CAPTCHA on 14 Dec. Before that, the account had not joined. Joining means accepting the rules and eligibility terms, which is the owner's personal attestation. No Article25 project exists yet, so creating one is not a duplicate |
 | 9 | Commit, PR, CI, merge | in progress | branch `release/v1.1.0-submission` |
 | 10 | Judge review and handover | pending | |
 

@@ -1,5 +1,7 @@
 # YouTube upload kit: the Codegeist 2026 film
 
+**Published 14 Dec 2026, Public:** https://youtu.be/X1BcYe5Xxeg (title, description, chapters, thumbnail, English captions, tags, language, category, "not made for kids", no paid promotion, and AI use: Yes).
+
 This kit is for the final film. The earlier film (3:59, `build/article25-demo-final.mp4`) is kept unchanged and is not uploaded.
 
 ## Files
@@ -69,10 +71,10 @@ Source code and documentation: https://github.com/Sidd927/codegeist-2026
 
 ## Upload checklist
 - [ ] Watch and listen to the whole film once at normal speed. No person has done this yet; the automated QC is in `article25-film-2026/deliverables/QC_REPORT.md`.
-- [ ] Upload `ARTICLE25_CODEGEIST_2026_FINAL.mp4`. The file is larger than the browser tool's 10 MB upload limit, so you select it in YouTube Studio's file picker.
-- [ ] Paste the title and description, set the thumbnail and upload the captions.
-- [ ] Answer the altered or synthetic content question: Yes.
+- [x] Upload `ARTICLE25_CODEGEIST_2026_FINAL.mp4`. The file is larger than the browser tool's 10 MB upload limit, so you select it in YouTube Studio's file picker.
+- [x] Paste the title and description, set the thumbnail and upload the captions.
+- [x] Answer the altered or synthetic content question: Yes.
 - [ ] Wait for HD processing (1080p available).
 - [ ] Open the link signed out, in a private window: it plays, the captions show, and the chapters appear.
-- [ ] Set it to **Public**.
-- [ ] Add the URL to Devpost (*Video demo link*), the README (*Demo video*) and `submission/DEVPOST_FINAL_SUBMISSION.md`.
+- [x] Set it to **Public**.
+- [x] Add the URL to Devpost (*Video demo link*), the README (*Demo video*) and `submission/DEVPOST_FINAL_SUBMISSION.md`.

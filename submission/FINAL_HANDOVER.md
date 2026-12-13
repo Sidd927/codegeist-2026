@@ -27,7 +27,7 @@
 |---|---|
 | Repository | https://github.com/Sidd927/codegeist-2026 (public) |
 | `main` | `e72e57a` (PR #12). The submission branch `release/v1.1.0-submission` adds the README, diagrams, screenshots, gallery, Devpost copy and the pluralisation fix |
-| README | 20 sections. *Demo video* is added once the YouTube link is public |
+| README | 20 sections, including the demo video |
 | Licence | **Not chosen.** The README says all rights are reserved and gives the contact email. Choose one (for example MIT or Apache-2.0) if you want others to reuse the code |
 | Release tag | `v1.1.0`, created only after the submission branch is merged and verified on `main` |
 
@@ -48,7 +48,7 @@
 | Captions | `ARTICLE25_CODEGEIST_2026.en.srt`, 52 cues |
 | Thumbnail | `submission/assets/youtube-thumbnail.png`, 1920 × 1080 |
 | Disclosures | Synthetic voice, generated music and background footage; invented names and data. On the end card and in the description |
-| YouTube | **Not uploaded** (waiting for you) |
+| YouTube | **Public** since 14 Dec: https://youtu.be/X1BcYe5Xxeg (title, description, chapters, thumbnail, English captions; AI use disclosed) |
 
 ## Devpost
 | Item | State |

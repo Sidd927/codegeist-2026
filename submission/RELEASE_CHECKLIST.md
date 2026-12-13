@@ -14,8 +14,8 @@ The sections below were written on 24 Nov as the step-by-step plan. They stay as
 | 5. Production | Done. Variables set (record key `k9620d032c9c3ef19`, AI 300 a day, USD 5 cap); `e72e57a` deployed as Forge 2.1.0 |
 | 6. Forge Sharing | Done. The install link is in the README, `docs/JUDGE_INSTALL.md` and the Devpost copy |
 | 7. Clean-site rehearsal | Done. 13/13 scenarios passed live on a new site (`docs/CLEAN_SITE_REHEARSAL.md` Part 0) |
-| 8. YouTube | **Waiting for you.** Watch the final film once, then select the file in YouTube Studio. The kit is `video/YOUTUBE_UPLOAD_KIT.md` |
-| 9. Devpost | **Waiting for you.** Join Codegeist 2026 (accept the rules); then every field can be filled from `DEVPOST_FINAL_SUBMISSION.md` |
+| 8. YouTube | Done. Public at https://youtu.be/X1BcYe5Xxeg |
+| 9. Devpost | Joined. Fields filled from `DEVPOST_FINAL_SUBMISSION.md`; the final attestations and Submit are yours |
 | 10. Your actions | See `FINAL_HANDOVER.md` |
 
 ---

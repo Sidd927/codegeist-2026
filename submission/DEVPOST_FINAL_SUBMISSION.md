@@ -11,7 +11,6 @@ Every claim below was checked against the code and the evidence in this reposito
 - [CLEAN_SITE_REHEARSAL.md](../docs/CLEAN_SITE_REHEARSAL.md);
 - [JUDGE_JOURNEY.md](../docs/JUDGE_JOURNEY.md).
 
-**[Brackets]** mark the one value not yet available: the YouTube URL.
 
 ---
 
@@ -189,13 +188,15 @@ Privacy policy: https://github.com/Sidd927/codegeist-2026/blob/main/docs/privacy
 - Forge LLM: the optional AI-assisted checks, within a daily budget and a spending cap.
 
 ## 10. Video demo link
-**[YOUTUBE URL: public. See `submission/video/YOUTUBE_UPLOAD_KIT.md`]**
-
-The film is 4:23.
+```
+https://youtu.be/X1BcYe5Xxeg
+```
+Public since 14 Dec 2026; 4:23, with English captions and chapters.
 
 ## 11. Try-it-out links
 - Repository (public): https://github.com/Sidd927/codegeist-2026
 - Judge guide: https://github.com/Sidd927/codegeist-2026/blob/main/docs/JUDGE_INSTALL.md
+- Demo video: https://youtu.be/X1BcYe5Xxeg
 
 ## 12. Image gallery
 Upload the nine images in `submission/assets/devpost/` in order: `01-cover.png` to `09-inbox.png`. Use `01-cover.png` as the thumbnail. Captions and sources are in [`submission/assets/devpost/MANIFEST.md`](assets/devpost/MANIFEST.md).
