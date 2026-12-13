@@ -14,6 +14,9 @@ test('screened issue → inbox → assignment → decision → history (bound to
 
   const ws0 = await w.desk(REV1).workspace('SHOP-1', REV1);
   assert.equal(ws0.review.permissions.canDecide, true);
+  // The Inbox counts the same findings as the workspace: those with quoted evidence.
+  assert.equal(inbox.items[0].findingCount, ws0.screening.result.findings.filter((f) => f.excerpt).length);
+  assert.ok(inbox.items[0].findingCount > 0);
   const a = await w.desk(REV1).assign({ issueKey: 'SHOP-1', assigneeId: REV2, expectedSeq: 0, requestId: nextRid() }, REV1);
   assert.equal(a.status, 'assigned');
 

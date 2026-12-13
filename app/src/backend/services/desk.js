@@ -304,7 +304,9 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
         ageMs: now - r.updated_at,
         // Why it is here: up to three of the most important verified signals (kind + label, no quotes).
         chips: (byId.get(r.screening_id)?.result?.findings ?? []).filter((f) => f.severity === 'high' || f.isNew || f.kind === 'external_sharing').slice(0, 3).map((f) => ({ kind: f.kind, signal: redactIdentifiers(f.signal) })),
-        findingCount: byId.get(r.screening_id)?.result?.findings?.length ?? 0,
+        // Findings with quoted evidence, counted as the panel and the review workspace count them
+        // (open questions are listed separately there, not as findings).
+        findingCount: (byId.get(r.screening_id)?.result?.findings ?? []).filter((f) => f.evidence?.excerpt).length,
         mode: byId.get(r.screening_id)?.mode ?? null,
       }));
       return { filters: f, items, total, page, pages, pageSize: PAGE_SIZE, counts, projects, ai: aiActive() ? 'on' : 'off', isReviewer };
