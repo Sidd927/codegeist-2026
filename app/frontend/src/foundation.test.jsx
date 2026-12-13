@@ -100,7 +100,7 @@ describe('Issue panel (real screening states)', () => {
     const { container } = render(<PanelView resource={resource({ data: granted({ state: 'SCREENING', result: null }) })} />);
     expect(screen.getByText('Checking…')).toBeTruthy();
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(screen.queryByText(/No review needed|DPIA likely/)).toBeNull();
+    expect(screen.queryByText(/No concern found|DPIA likely/)).toBeNull();
   });
   it('SCREENING_FAILED says it is not treated as clean and offers re-check', () => {
     render(<PanelView resource={resource({ data: granted({ state: 'SCREENING_FAILED', result: null }) })} onRecheck={vi.fn()} />);

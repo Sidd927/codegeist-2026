@@ -12,7 +12,7 @@ import { Button, Lozenge, SectionMessage } from '../../shared/components/ui.jsx'
 
 const G = copy.gate;
 const OVERALL_APPEARANCE = { enforcing: 'success', monitoring: 'inprogress', gaps: 'moved', not_protected: 'default', unknown: 'default', not_ready: 'removed' };
-const VERDICT_APPEARANCE = { allow: 'success', block: 'removed', would_allow: 'default', would_block: 'moved' };
+const VERDICT_APPEARANCE = { allow: 'success', block: 'removed', would_allow: 'success', would_block: 'moved' };
 
 export function VerdictLozenge({ verdict }) {
   return <Lozenge appearance={VERDICT_APPEARANCE[verdict] ?? 'default'}>{G.verdict[verdict] ?? verdict}</Lozenge>;

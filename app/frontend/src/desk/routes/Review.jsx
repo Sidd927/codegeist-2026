@@ -8,7 +8,7 @@ import { useResource, usePolling } from '../../shared/useResource.js';
 import { openIssue } from '../../shared/platform.js';
 import { Skeleton, ErrorState, EmptyState, StatusLozenge } from '../../shared/components/States.jsx';
 import { EvidenceDocument, MarginNotes } from '../../shared/components/Margin.jsx';
-import { ModeNote, RuleTrace, DeltaChips, OpenQuestions, CheckedAt } from '../../shared/components/Screening.jsx';
+import { ModeNote, RuleTrace, DeltaChips, OpenQuestions, CheckedAt, CoverageNotice } from '../../shared/components/Screening.jsx';
 import { toNote, toneOf, rangesFrom, whyLine } from '../../shared/findings.js';
 import { copy } from '../../shared/copy/en.js';
 import { useRouter } from '../router.jsx';
@@ -70,13 +70,13 @@ function MarginZone({ screening, activeId, onActivate, onRecheck }) {
   return (
     <div className="a25-margin">
       <p className="a25-margin__why">{whyLine(result)}</p>
+      <CoverageNotice result={result} coverage={screening.coverage} />
       <ModeNote result={result} />
       <DeltaChips findings={result.findings} />
       {notes.length ? <MarginNotes idPrefix="a25-rv" notes={notes} activeId={activeId} onActivate={onActivate} newLabel={copy.findings.new} /> : <p className="a25-subtle">{S.noFindings}</p>}
       {!screening.marksValid ? <p className="a25-subtle a25-small">{copy.review.marksHidden}</p> : null}
       <OpenQuestions findings={result.findings} />
       <ProcessingSummary result={result} onActivate={onActivate} />
-      {result.truncated ? <p className="a25-subtle a25-small">{S.truncated}</p> : null}
       <div className="a25-margin__meta">
         <CheckedAt result={result} />
         <RuleTrace result={result} />
@@ -160,8 +160,16 @@ export function ReviewView({ resource, onBack, onOpenIssue, onRecheck, viewer = 
           <h1 tabIndex={-1} className="a25-page__title a25-review__title">
             {issue.summary}
           </h1>
-          <StatusLozenge state={displayState} />
-          {review && review.status !== displayState ? <StatusLozenge state={review.status} /> : null}
+          <span className="a25-review__statuses">
+            <span className="a25-review__status">
+              <span className="a25-small a25-subtle">{copy.review.checkLabel}</span> <StatusLozenge state={displayState} />
+            </span>
+            {review ? (
+              <span className="a25-review__status">
+                <span className="a25-small a25-subtle">{copy.review.reviewLabel}</span> <StatusLozenge state={review.status} />
+              </span>
+            ) : null}
+          </span>
           <span className="a25-review__open">
             {recheck && displayState !== 'SCREENING' && displayState !== 'OUT_OF_SCOPE' ? (
               <Button appearance="subtle" onClick={recheck}>
@@ -182,8 +190,13 @@ export function ReviewView({ resource, onBack, onOpenIssue, onRecheck, viewer = 
       </div>
 
       {displayState === 'SCREENING' ? <SectionMessage appearance="information">{S.checking}</SectionMessage> : null}
-      {displayState === 'RESCREEN_REQUIRED' ? <SectionMessage appearance="warning">{screening.reason === 'pipeline_changed' ? S.rescreenPipeline : S.rescreen}</SectionMessage> : null}
-      {displayState === 'SCREENING_FAILED' ? <SectionMessage appearance="error">{S.failed}</SectionMessage> : null}
+      {displayState === 'RESCREEN_REQUIRED' ? <SectionMessage appearance="warning">{screening.reason === 'pipeline_changed' ? S.rescreenPipeline : screening.reason === 'reading_changed' ? S.rescreenReading : S.rescreen}</SectionMessage> : null}
+      {displayState === 'SCREENING_FAILED' ? (
+        <SectionMessage appearance="error">
+          <p>{S.failed}</p>
+          <p>{S.failedNext}</p>
+        </SectionMessage>
+      ) : null}
 
       <div className="a25-review__tabs" role="group" aria-label={copy.review.tabsLabel}>
         <button type="button" className="a25-segmented__item" aria-pressed={tab === 'text'} onClick={() => setTab('text')}>

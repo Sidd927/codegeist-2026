@@ -3,7 +3,34 @@
 import { useId, useState } from 'react';
 import { copy } from '../copy/en.js';
 import { findingLabel, findingDetail, relativeTime, reasonText } from '../findings.js';
-import { Lozenge } from './ui.jsx';
+import { Lozenge, SectionMessage } from './ui.jsx';
+
+/**
+ * What this check could NOT cover, for the CURRENT text (`coverage`, from the server; falls back to
+ * what the stored result recorded): a description longer than Article25 checks and shows, and
+ * content that cannot be read as text. Either way the work item cannot be approved; the server and
+ * the gate enforce that. Never a quiet note: these are warnings with what to do next.
+ */
+export function CoverageNotice({ result, coverage = null, headingLevel = 'h3' }) {
+  const c = coverage ?? result;
+  if (!c) return null;
+  const S = copy.screening;
+  const kinds = (c.unsupported ?? []).map((k) => S.unsupportedKinds[k]).filter(Boolean);
+  return (
+    <>
+      {c.truncated ? (
+        <SectionMessage appearance="warning" title={S.tooLongTitle} headingLevel={headingLevel}>
+          <p>{S.tooLongBody}</p>
+        </SectionMessage>
+      ) : null}
+      {kinds.length ? (
+        <SectionMessage appearance="warning" title={S.unreadableTitle} headingLevel={headingLevel}>
+          <p>{S.unreadableBody(kinds)}</p>
+        </SectionMessage>
+      ) : null}
+    </>
+  );
+}
 
 /** Says how the result was produced: AI-assisted (quotes verified) or the limited rule-based check. */
 export function ModeNote({ result }) {
@@ -46,18 +73,43 @@ export function RuleTrace({ result }) {
   );
 }
 
+/**
+ * What a protected transition does with this work item right now, as computed by the server with the
+ * validator's own policy. Monitoring is never shown as blocking, and an unknown mode is shown as
+ * blocked (the gate fails closed). Text, not colour alone, carries the verdict.
+ */
+export function GateVerdict({ gate }) {
+  if (!gate) return null;
+  const G = copy.gate;
+  const monitoring = gate.mode === 'monitor';
+  const state = gate.allow ? 'allow' : 'block';
+  const text = monitoring ? G.previewMonitor[state] : gate.mode === 'enforce' ? G.previewNow[state] : G.previewNow.block;
+  return (
+    <span className="a25-gateverdict">
+      <Lozenge maxWidth="100%" appearance={gate.allow ? 'success' : monitoring ? 'moved' : 'removed'} isBold={!gate.allow && !monitoring}>
+        {text}
+      </Lozenge>
+      {monitoring ? <span className="a25-small a25-subtle">{G.monitoringNote}</span> : null}
+    </span>
+  );
+}
 /** "What's new" chips: high-severity, new-to-inventory or external-sharing findings. */
 export function DeltaChips({ findings, label = copy.screening.whatsNew }) {
   const chips = findings.filter((f) => f.severity === 'high' || f.isNew || f.kind === 'external_sharing').slice(0, 4);
   if (!chips.length) return null;
   return (
-    <ul className="a25-chips" aria-label={label}>
-      {chips.map((f) => (
-        <li key={f.id} className="a25-chip">
-          {findingLabel(f)}
-        </li>
-      ))}
-    </ul>
+    <div className="a25-delta">
+      <span className="a25-delta__label a25-small" aria-hidden="true">
+        {label}
+      </span>
+      <ul className="a25-chips" aria-label={label}>
+        {chips.map((f) => (
+          <li key={f.id} className="a25-chip">
+            {findingLabel(f)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -52,6 +52,9 @@ describe('Decision form', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Record decision' })));
     expect(screen.getByText('Write at least 10 characters.')).toBeTruthy();
     expect(screen.getByText('Add at least one question.')).toBeTruthy();
+    // The privacy notice stays visible next to the error, and both describe the field.
+    expect(screen.getByText(/Article25 does not redact them/)).toBeTruthy();
+    expect(screen.getByLabelText('Rationale').getAttribute('aria-describedby')).toBe('a25-rationale-err a25-rationale-hint');
     expect(client.decide).not.toHaveBeenCalled();
     expect(precheck({ decision: 'APPROVED', rationale: 'Proportionate as described.', conditions: [], questions: [] })).toEqual({});
   });
@@ -89,6 +92,17 @@ describe('Decision form', () => {
     type('Rationale', 'Proportionate as described in the ticket.');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Record decision' })));
     expect(screen.getByRole('alert').textContent).toContain('changed since');
+    fireEvent.click(screen.getByRole('button', { name: 'Reload the latest state' }));
+    expect(onRecorded).toHaveBeenCalled();
+  });
+  it.each(['CONTENT_UNREADABLE', 'CONTENT_TOO_LONG'])('an approval refused with %s (content changed after the form loaded) offers a reload, so the form shows the allowed decisions', async (code) => {
+    const onRecorded = vi.fn();
+    const client = { decide: vi.fn().mockRejectedValue(new ClientError({ code, message: 'No approval can cover this description.', retryable: false })) };
+    render(<DecisionForm issueKey="SHOP-42" review={review()} onRecorded={onRecorded} client={client} />);
+    pick('Approve');
+    type('Rationale', 'Proportionate as described in the ticket.');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Record decision' })));
+    expect(screen.getByRole('alert').textContent).toContain('No approval can cover');
     fireEvent.click(screen.getByRole('button', { name: 'Reload the latest state' }));
     expect(onRecorded).toHaveBeenCalled();
   });

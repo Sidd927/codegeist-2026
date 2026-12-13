@@ -36,6 +36,8 @@ a:hover { color: var(--ds-link-pressed, #1558bc); }
 .a25-subtlest { color: var(--ds-text-subtlest, #6b6e76); }
 .a25-small { font: var(--ds-font-body-small, normal 400 12px/16px ui-sans-serif, -apple-system, sans-serif); }
 .a25-mono { font-family: var(--a25-hash-font); font-size: 0.92em; }
+/* Shared by the panel and the desk (it lived in desk.css, so panel lines ran together). */
+.a25-block { display: block; }
 
 /* Skeleton placeholders (loading states) */
 .a25-skeleton {

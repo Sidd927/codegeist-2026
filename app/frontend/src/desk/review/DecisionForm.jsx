@@ -117,6 +117,14 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
   const [result, setResult] = useState(null); // { tone, text, reload? }
   const requestId = useRef(newRequestId());
   const { permissions, binding } = review;
+  // Too long to see in full: only decisions that do not authorise the work are offered (the server
+  // refuses an approval regardless, CONTENT_TOO_LONG).
+  // Any approval block (too long, unreadable content) offers only decisions that do not authorise the
+  // work; an unknown block reason is treated the same (fail closed).
+  const blocked = permissions.approveBlocked ?? null;
+  const tooLong = blocked !== null;
+  const blockCopy = blocked === 'CONTENT_UNREADABLE' ? { title: D.guidance.unreadableTitle, body: D.guidance.unreadableBody } : { title: D.guidance.tooLongTitle, body: D.guidance.tooLongBody };
+  const offered = tooLong ? DECISIONS.filter((d) => d === 'NEEDS_MORE_INFORMATION' || d === 'REJECTED') : DECISIONS;
 
   if (!permissions.canDecide && permissions.decideReason === 'SOD') return <SodGuidance youAre={permissions.youAre} viewer={viewer} />;
   if (!permissions.canDecide && permissions.decideReason === 'NOT_REVIEWER') return <NotReviewerGuidance viewer={viewer} />;
@@ -154,13 +162,15 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
     setBusy(true);
     try {
       const r = await client.decide({ issueKey, input, screeningId: binding.screeningId, fp: binding.fp, expectedSeq: review.latestSeq, requestId: requestId.current });
-      setResult({ tone: 'ok', text: r?.status === 'unchanged' ? D.duplicate : D.recorded });
+      // Recorded is not the same as signed: a decision whose signed record is still being written
+      // does not open a protected transition yet, so it is never shown as complete.
+      setResult(r?.status === 'unchanged' ? { tone: 'ok', text: D.duplicate } : r?.anchored === false ? { tone: 'pending', title: D.recordedPendingTitle, text: D.recordedPending } : r?.anchored === true ? { tone: 'ok', title: D.recordedTitle, text: D.recordedSigned } : { tone: 'ok', text: D.recorded });
       reset();
       onRecorded?.();
     } catch (err) {
       setConfirming(false);
       if (err?.fields) setErrors(err.fields);
-      setResult({ tone: 'error', text: err?.message ?? copy.common.errorTitle, reload: err?.code === 'CONFLICT' || err?.code === 'STALE_EVIDENCE' });
+      setResult({ tone: 'error', text: err?.message ?? copy.common.errorTitle, reload: ['CONFLICT', 'STALE_EVIDENCE', 'CONTENT_TOO_LONG', 'CONTENT_UNREADABLE'].includes(err?.code) });
     } finally {
       setBusy(false);
     }
@@ -170,7 +180,7 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
   // (by recording APPROVED for the current text). This shortcut prefills that decision; nothing is sent
   // until the reviewer submits it.
   const latest = review.decisions?.[0];
-  const pendingConditions = review.status === 'APPROVED_WITH_CONDITIONS' ? (latest?.decision === 'APPROVED_WITH_CONDITIONS' || latest?.decision === 'APPROVAL_RECONFIRMED' ? latest.conditions : []) : [];
+  const pendingConditions = !tooLong && review.status === 'APPROVED_WITH_CONDITIONS' ? (latest?.decision === 'APPROVED_WITH_CONDITIONS' || latest?.decision === 'APPROVAL_RECONFIRMED' ? latest.conditions : []) : [];
   const prefillConfirmation = () => {
     setDecision('APPROVED');
     setRationale(D.conditionsRationale(pendingConditions));
@@ -180,6 +190,11 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
 
   return (
     <form className="a25-decision-form" onSubmit={submit} noValidate aria-describedby="a25-binding-note">
+      {tooLong ? (
+        <SectionMessage appearance="warning" title={blockCopy.title} headingLevel="h3">
+          <p>{blockCopy.body}</p>
+        </SectionMessage>
+      ) : null}
       {pendingConditions?.length ? (
         <div className="a25-decision__confirm">
           <Button appearance="default" onClick={prefillConfirmation}>
@@ -190,7 +205,7 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
       ) : null}
       <fieldset className="a25-decision" aria-describedby={errors.decision ? 'a25-decision-err' : undefined}>
         <legend className="a25-field__label">{D.legend}</legend>
-        {DECISIONS.map((d) => (
+        {offered.map((d) => (
           <label key={d} className={`a25-radio a25-radio--${d.toLowerCase()}`}>
             <input
               type="radio"
@@ -234,17 +249,17 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
             if (errors.rationale) setErrors(({ rationale: _r, ...rest }) => rest);
           }}
           aria-invalid={errors.rationale ? 'true' : undefined}
-          aria-describedby={errors.rationale ? 'a25-rationale-err' : 'a25-rationale-hint'}
+          aria-describedby={errors.rationale ? 'a25-rationale-err a25-rationale-hint' : 'a25-rationale-hint'}
         />
         {errors.rationale ? (
           <p id="a25-rationale-err" className="a25-field-error">
             {D.fieldErrors[errors.rationale]}
           </p>
-        ) : (
-          <p id="a25-rationale-hint" className="a25-subtlest a25-small">
-            {D.rationaleHint}
-          </p>
-        )}
+        ) : null}
+        {/* Always shown: it says the text is stored, exported and not redacted. */}
+        <p id="a25-rationale-hint" className="a25-subtlest a25-small">
+          {D.rationaleHint}
+        </p>
       </div>
 
       <p id="a25-binding-note" className="a25-subtlest a25-small">
@@ -268,7 +283,13 @@ export function DecisionForm({ issueKey, review, onRecorded, client = api, viewe
           {busy ? D.submitting : D.submit}
         </Button>
       )}
-      {result ? (
+      {result && result.title ? (
+        <div role="status">
+          <SectionMessage appearance={result.tone === 'pending' ? 'warning' : 'success'} title={result.title} headingLevel="h3">
+            <p>{result.text}</p>
+          </SectionMessage>
+        </div>
+      ) : result ? (
         <div role={result.tone === 'error' ? 'alert' : 'status'} className={result.tone === 'error' ? 'a25-decision__result a25-field-error' : 'a25-subtle a25-small'}>
           <span>{result.text}</span>
           {result.reload ? (

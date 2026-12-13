@@ -69,6 +69,28 @@ describe('Decision record settings', () => {
     expect(screen.getByText(/Admin One/)).toBeTruthy();
     expect(await axeViolations(container)).toEqual([]);
   });
+  it('shows the site ID to save with the fingerprint, and the offline command checks both and does not claim freshness', async () => {
+    const { container } = render(<RecordSettingsView resource={resource({ data: STATUS({ siteId: '0f1e2d3c-4b5a-4968-8776-655443322110' }) })} client={{}} />);
+    expect(screen.getByText('Site ID')).toBeTruthy();
+    expect(screen.getByText('0f1e2d3c-4b5a-4968-8776-655443322110')).toBeTruthy();
+    expect(screen.getByText(/the fingerprint proves who signed an archive, the site ID which site it belongs to/)).toBeTruthy();
+    expect(screen.getByText(/--fingerprint "<fingerprint>" --site <site ID>\. Only exit code 0 means verified\./)).toBeTruthy();
+    expect(screen.getByText(/not whether it is the latest/)).toBeTruthy();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it('every key of the record shows its fingerprint, so an archive from before a key rotation can be pinned', () => {
+    const keys = [
+      { kid: 'k2ef06b1c223f8666', fingerprint: 'ab12 '.repeat(15) + 'ab12', registeredAt: 't2', trusted: true, current: true, endorsedByPredecessor: null },
+      { kid: 'k1111111111111111', fingerprint: 'cd34 '.repeat(15) + 'cd34', registeredAt: 't1', trusted: true, current: false, endorsedByPredecessor: true },
+    ];
+    render(<RecordSettingsView resource={resource({ data: STATUS({ keys }) })} client={{}} />);
+    expect(screen.getByText(/Fingerprint cd34 cd34/)).toBeTruthy();
+    expect(screen.getAllByText(/Fingerprint ab12 ab12/).length).toBeGreaterThan(0);
+  });
+  it('without a known site ID, no site line is shown (nothing invented)', () => {
+    render(<RecordSettingsView resource={resource({ data: STATUS({ siteId: null }) })} client={{}} />);
+    expect(screen.queryByText('Site ID')).toBeNull();
+  });
 
   it('verifies the whole record on request and reports problems', async () => {
     const client = { verifyLedger: vi.fn().mockResolvedValue({ status: 'problem', errors: ['seq 3: bad signature'] }) };
