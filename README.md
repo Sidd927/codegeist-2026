@@ -6,7 +6,7 @@
 
 The loop is **DETECT → REVIEW → DECIDE → ENFORCE → RECORD → VERIFY / RECOVER**.
 
-> **Status (24 Nov 2026): version 1.0.0 is on `main`, which is CI-green. Production release pending.**
+> **Status (Dec 2026): version 1.0.0 is on `main`. Further hardening and product work is in progress on a working branch; production release pending.**
 > - All milestones (M1–M5) are merged into `main` (PRs #1–#7).
 > - The production deploy, the judges' installation link and the public demo video are the remaining release steps: [`submission/RELEASE_CHECKLIST.md`](submission/RELEASE_CHECKLIST.md).
 > - What was tested live and what was only tested automatically: [`submission/FINAL_VERIFICATION_REPORT.md`](submission/FINAL_VERIFICATION_REPORT.md).
@@ -15,6 +15,7 @@ The loop is **DETECT → REVIEW → DECIDE → ENFORCE → RECORD → VERIFY / R
 | | |
 |---|---|
 | **Install and try it (about 10 minutes)** | [`docs/JUDGE_INSTALL.md`](docs/JUDGE_INSTALL.md). Installation link: *added when the production release is shared* |
+| **What to expect on each screen** | [`docs/JUDGE_JOURNEY.md`](docs/JUDGE_JOURNEY.md): product overview, how to read the panel, the judge journey checklist and troubleshooting |
 | **Demo video (3:59)** | *Link added when published* |
 | **What it is, in one page** | *What it does* and *Architecture in one page*, below |
 | **Check the claims yourself** | *Verify the claims yourself*, below: tests, the offline record verifier |
@@ -26,7 +27,7 @@ The loop is **DETECT → REVIEW → DECIDE → ENFORCE → RECORD → VERIFY / R
 
 | Step | What happens | Where |
 |---|---|---|
-| **Detect** | Every created or edited work item is screened in the background. Rule-based extraction always runs. AI-assisted extraction (Forge LLM) runs when it is switched on and a spending cap is set (the judging build: on, 300 checks a day, $5 per installation); otherwise checks are rule-based, and each result says which. Every finding quotes the exact words it is based on. A deterministic, versioned rules engine sets the outcome; the AI never does. | Issue panel *Article25 privacy*; desk *Inbox* |
+| **Detect** | Every created or edited work item is screened in the background. Rule-based extraction always runs. AI-assisted extraction (Forge LLM) runs when it is switched on and a spending cap is set (planned for the judging build: on, 300 checks a day, $5 per installation); otherwise checks are rule-based, and each result says which. Every finding quotes the exact words it is based on. A deterministic, versioned rules engine sets the outcome; the AI never does. | Issue panel *Article25 privacy*; desk *Inbox* |
 | **Review** | Reviewers (members of a Jira group) see the text with highlighted evidence, findings and what is new. They can assign the work item to a reviewer. | Desk → review workspace |
 | **Decide** | Approve, approve with conditions, request more information, or reject. A decision is bound to the exact text the reviewer saw. Separation of duties stops reporters and assignees deciding on their own work items. | Review workspace |
 | **Enforce** | A Jira workflow validator, the *Article25 privacy gate*, lets a protected transition through only when a reviewer's approval covers the current text. Edits that add new privacy signals invalidate the approval, and so does an edit that could only be checked rule-based after an AI-assisted approval. The gate runs in **Monitoring** mode (records what it would block) until an admin chooses **Enforcing**. | Jira workflow editor; desk *Settings* |
@@ -59,7 +60,7 @@ Design documents: [`product/SYSTEM_ARCHITECTURE.md`](product/SYSTEM_ARCHITECTURE
 |---|---|
 | `app/` | The Forge app: `manifest.yml`, backend (`src/`), Custom UI (`frontend/`), tests (`test/`), scripts |
 | `app/src/core/` | Pure logic: rules, review state, gate policy, ledger v3. No Forge imports; exhaustively unit-tested |
-| `app/scripts/verify-archive.mjs` | Independent offline verifier for exported archives (Node crypto only) |
+| `app/scripts/verify-archive.mjs` | Offline verifier for exported archives: no Jira, Forge, network or secrets; runs Article25's own verification code on Node's crypto ([guide](docs/VERIFY_ARCHIVE.md)) |
 | `product/` | Product requirements, architecture, UX, roadmap and per-milestone results with live evidence |
 | `research/`, `spikes/` | Stage 1 research and Forge spikes (historical) |
 | `docs/` | Judge install guide, clean-site rehearsal, privacy policy (draft), release notes |
@@ -67,7 +68,10 @@ Design documents: [`product/SYSTEM_ARCHITECTURE.md`](product/SYSTEM_ARCHITECTURE
 
 ## Develop and run
 
-Requirements: Node 24, the Forge CLI, and an Atlassian Cloud developer site on which you are an admin.
+Requirements: Node.js 24.22.1 or later in the 24 line (`.nvmrc` pins 24), the Forge CLI, and an Atlassian Cloud developer site on which you are an admin.
+- The Forge CLI supports Node 22.23.4+ or 24.22.1+ as its host. Node 26 is a supported Forge function **runtime**, but not a supported CLI host: on a machine whose default `node` is 26, put a Node 24 first on the `PATH` for this project (for example `nvm use` in the repository root, or `export PATH=/opt/homebrew/opt/node@24/bin:$PATH` with Homebrew).
+- This build was linted with Forge CLI 15.1.0. The CLI suggests 16.1.0; read the Forge changelog and re-run `forge lint` before upgrading.
+- Operational guarantees, test evidence and a development-site validation procedure: [docs/OPERATIONS_VALIDATION.md](docs/OPERATIONS_VALIDATION.md).
 
 ```bash
 cd app && npm ci && npm ci --prefix frontend
@@ -99,7 +103,7 @@ forge install --site <your-site>.atlassian.net --product jira -e development
 | `A25_SIGNING_KEY` | yes | Legacy HMAC key. Only verifies records made before Ed25519 signing (pre-M5 development data). |
 | `A25_REVIEWER_GROUP` | no | Jira group whose members may decide. Default `article25-reviewers`. |
 | `A25_SCOPE_PROJECTS` | no | Comma-separated project keys to screen. Empty means all projects. |
-| `A25_AI_ENABLED`, `A25_AI_MODEL`, `A25_AI_DAILY_BUDGET`, `A25_AI_SPEND_CAP_USD` | no | AI extraction. **Off** unless enabled; the spend cap defaults to $0 (no AI calls). The cap and the daily budget are reserved atomically in SQL before each call; Settings shows spend against the cap. Planned production values: on, 300 a day, $5 per installation ([decision](product/AI_PRODUCTION_DECISION.md)). |
+| `A25_AI_ENABLED`, `A25_AI_MODEL`, `A25_AI_DAILY_BUDGET`, `A25_AI_SPEND_CAP_USD` | no | AI extraction. **Off** unless enabled; the spend cap defaults to $0 (no AI calls). The cap and the daily budget are reserved atomically in SQL before each call; Settings shows spend against the cap. Planned production values: on, 300 a day, $5 per installation ([decision](product/AI_PRODUCTION_DECISION.md)). The daily budget must be set explicitly: when `A25_AI_DAILY_BUDGET` is unset, the code falls back to 200 a day. |
 
 Generate a record key without printing it:
 
@@ -116,11 +120,17 @@ Forge environment variables belong to the app **environment**, not to a site. In
   - *Enforcing* blocks unless a verified approval covers the current text, and blocks whenever anything cannot be verified (fail closed).
   - Switching mode is an audited admin action in Settings. Settings also shows which workflow transitions carry *this* environment's gate.
 - **Backups.** Settings → *Decision record and recovery* → **Download signed archive**. Keep the file outside Jira. Uninstalling Article25 deletes its data; this was confirmed live.
-- **Independent verification (no Jira access, no secrets).** From `app/`, run:
+- **Offline verification (no Jira access, no secrets).** From `app/`, run:
 
   ```bash
-  node scripts/verify-archive.mjs <archive.json> --fingerprint "<fingerprint pinned from Settings>"
+  node scripts/verify-archive.mjs <archive.json> --fingerprint "<fingerprint saved from Settings>" --site <site ID saved from Settings>
   ```
+  - **Only exit code 0 means verified.** It requires the archive to be intact, signed by the pinned key (or a predecessor it vouches for), and to belong to the named site.
+  - Exit 3 means consistent but not verified (no fingerprint or no site). Exit 1 means not valid. Exit 2 means nothing was checked.
+  - One record key signs every installation, so the fingerprint alone does not identify your site.
+  - The result is complete **as of export**. It does not show whether the archive is the latest one.
+  - The verifier runs Article25's own verification code; it is not an independent reimplementation.
+  - Details: [`docs/VERIFY_ARCHIVE.md`](docs/VERIFY_ARCHIVE.md).
 
 - **Restore after a reinstall.**
   - In Settings, upload or paste the archive and check the report. Then confirm within 10 minutes. Restore is allowed only into an empty record.
@@ -129,6 +139,19 @@ Forge environment variables belong to the app **environment**, not to a site. In
 - **Key rotation.**
   - *Planned:* set the new key, move the old key to `A25_RECORD_SIGNING_KEY_PREVIOUS`, and deploy. After the handover is recorded, remove the previous private key and add its **public** key to `A25_RECORD_TRUSTED_KEYS`.
   - *Lost key:* set a new key and list the lost key's public key (it is in every archive; check it against your pinned fingerprint) in `A25_RECORD_TRUSTED_KEYS`.
+- **Descriptions that cannot be approved.** No approval, old or new, can cover text a reviewer could not see. A transition is blocked, and only *Needs more information* or *Reject* is offered, when the description:
+  - is longer than Article25 checks and shows (400 blocks or 32,000 characters): shorten it or split the work item;
+  - contains content Article25 cannot read as text (images or files, macros, synced content, cards with no address or name, unknown or malformed content): describe it in text and take it out of the description (files can stay attached).
+
+  The panel and the review workspace say which applies. The gate blocks as soon as such content is in the description; the next automatic check also invalidates the existing approval. **After updating from 1.0.0**, already-approved work items whose description contains such content (a screenshot, for example) are blocked at their next protected transition until the content is described in text and a reviewer approves again. If the content is taken out before the one-time background check reaches the item, an approval of the identical remaining text stays valid.
+- **Re-checks after an update of the text extraction.** Work items checked by an earlier build are re-checked in the background, one at a time (Forge concurrency key `a25-text-migration`). Real edits keep priority:
+  - background AI checks may use at most half of each day's AI budget and half of the spending limit, from their own spend account, and stop once total spend reaches 75% of the limit (a quarter is kept for new edits); until then items are checked rule-based and AI-assisted later;
+  - when the AI service fails, a circuit breaker stops background AI calls and retries after 15 minutes, backing off up to 6 hours;
+  - after 6 invalid AI answers for the same item, its rule-based result is kept (labelled);
+  - the migration pauses during a restore of the decision record (or while Article25 cannot confirm that none is running) and resumes on its own; the reconciler re-sends lost jobs.
+
+  Settings → *Checks after the last update* shows progress and why it is waiting or paused. Approvals of unchanged text stay valid and are judged once against the new check; anything newly read invalidates them.
+- **Privacy of stored data.** Work-item text is never stored. Excerpts and AI-written wording are stored with email addresses, phone, card and other long numbers, and IPv4 addresses replaced by markers (`[email]`, `[phone]`…); names are not detected. Reviewers' rationales, conditions and questions are stored as written, and the form says so. Because a hidden address cannot be compared, an approval whose recipient or destination is written as an email address or number is re-reviewed after every edit, and once after the update from 1.0.0; the history explains why. Every field, where it is stored and how it is treated: [`docs/privacy-data-inventory.md`](docs/privacy-data-inventory.md).
 - **Deploying safely.** Run `npm run check`, deploy to a non-production environment first, then check Settings (database *Working*, signing *Configured*, coverage). Schema changes are additive and apply automatically within seconds of the first request. The full procedure and rollback rules are in the [final readiness audit §9](product/FINAL_READINESS_AUDIT.md#9-deployment-migration-and-rollback).
 
 ## Verify the claims yourself
@@ -137,7 +160,7 @@ Forge environment variables belong to the app **environment**, not to a site. In
 |---|---|
 | All tests pass, including colour contrast in real Chromium (light and dark ADS themes); bundles are within budget (panel ≤ 200 KB gzip, desk ≤ 400 KB) | `cd app && npm run check` (CI runs the same on every push; the contrast step needs `npx playwright install chromium` once locally) |
 | Ledger performance | `cd app && npm run bench -- 1000 5000 10000` |
-| An exported archive is genuine and complete | `node scripts/verify-archive.mjs <file> --fingerprint "<pinned>"` |
+| An exported archive is genuine, belongs to your site and is complete as of export | `node scripts/verify-archive.mjs <file> --fingerprint "<pinned>" --site <site ID>`: exit code 0 ([what it does and does not prove](docs/VERIFY_ARCHIVE.md)) |
 | What was tested live, and what was only tested automatically | [`submission/FINAL_VERIFICATION_REPORT.md`](submission/FINAL_VERIFICATION_REPORT.md) §6 and [`docs/CLEAN_SITE_REHEARSAL.md`](docs/CLEAN_SITE_REHEARSAL.md) Part 0 |
 
 ## Documentation index

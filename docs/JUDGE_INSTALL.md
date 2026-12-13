@@ -4,7 +4,7 @@
 > - the **install link**: it exists only after a production deploy with Distribution → Sharing, and both need the owner's approval;
 > - a run of this guide on a clean site (`docs/CLEAN_SITE_REHEARSAL.md`).
 >
-> The test texts and their rule-based results below were checked with the app's own rules engine. AI-assisted checks may add findings; they never remove them.
+> The test texts and their rule-based results below were checked with the app's own rules engine. A step-by-step checklist with the exact screens and expected results is in [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md). AI-assisted checks may add findings; they never remove them.
 
 # Installing and trying Article25 (judges)
 
@@ -58,15 +58,21 @@ The names in these texts are invented.
    - **Summary:** *Add session replay to checkout with Fernwick*
    - **Description:** *Record checkout sessions to understand where shoppers drop off. Group shoppers who abandon carts containing prescription items for a follow-up campaign.*
 2. **Open the panel.** Use the apps icon under the work item's title and choose **Article25 privacy**. It usually shows a result within 30 seconds; if not, choose **Re-check**.
-   - Expected: **DPIA likely**, with quoted findings for *health data*, *systematic monitoring* and *behavioural data*, and a note that a review is needed.
+   - Expected: **DPIA likely**, with quoted findings for *health data*, *systematic monitoring* and *behavioural data*.
+   - The status box under the outcome shows three rows:
+     - **Review:** *Awaiting review*;
+     - **Protected transitions:** *Blocked now* (enforcing), or *Would be blocked · Monitoring: nothing is blocked yet*;
+     - **Next step:** the sentence Jira will show if the transition is refused.
    - With AI on, the recipient *Fernwick* is usually found as well.
+   - How to read each part of the panel: [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md#how-to-read-the-panel).
 3. **Try to move it to In Progress.**
    - Enforcing: Jira refuses with *"Article25: This work item needs a privacy review…"*.
    - Monitoring: the move succeeds, and *Settings → Workflow gate → Recent gate checks* shows *Would block*.
 4. **Review it.**
-   - Open *Apps → Article25 → Inbox*, then the work item.
+   - In the panel, choose **Review in Article25**, or open *Apps → Article25 → Inbox* and then the work item.
    - Select a finding to see its words highlighted.
-   - Choose **Approve** (or **Approve with conditions**) and give a short rationale.
+   - Choose **Approve** (or **Approve with conditions**), give a short rationale and choose **Record decision**.
+   - Expected: *Decision recorded and signed*. If it says *signature pending*, wait a minute: the gate stays closed until the record is signed.
 5. **Move it to In Progress again.** It is allowed, because the approval covers the current text.
 6. **Change the text.** Add this sentence to the description: *Send shopper email addresses to Tidepost for follow-up texts.*
    - Within about 30 seconds the approval is **invalidated**: contact data is new.
@@ -76,19 +82,24 @@ The names in these texts are invented.
    - *Record* lists every decision with its signature.
    - *Settings → Decision record and recovery* → **Verify the whole record**, then **Download signed archive**.
 
-## 4. Check the record yourself (optional, needs Node.js 18+ and the repository)
+## 4. Check the record yourself (optional, needs Node.js 20.19+ or 22.7+ and the repository)
 
 ```bash
-node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json --fingerprint "<fingerprint shown in Settings>"
+node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json --fingerprint "<fingerprint shown in Settings>" --site <site ID shown in Settings>
 ```
 
-It prints **VALID and complete**. If one character of the file is changed, it reports what is wrong.
+- It prints **VALID and complete** and exits with code 0. If one character of the file is changed, it reports what is wrong and exits with 1.
+- Without `--fingerprint` or `--site` it exits with 3, *not verified*. The same record key signs every Article25 site, so both values are needed.
+- The archive is checked as it was when exported. The verifier cannot tell whether a newer export exists.
+- See [`VERIFY_ARCHIVE.md`](VERIFY_ARCHIVE.md).
 
 ## 5. Troubleshooting
 | What you see | Why | What to do |
 |---|---|---|
 | "Article25 is setting up" | The database is being prepared, in the first minute after install | Wait a few seconds, then **Try again** |
-| The panel says *Not checked yet* or *Queued* | Checks run in the background | Wait up to a minute, or choose **Re-check** |
+| The panel says *Not checked yet* or *Queued* | Checks run in the background | Wait up to a minute, or choose **Check now** / **Re-check** |
+| The panel says *Check failed* | The check failed several times. It is not treated as clean; an enforcing gate refuses protected transitions | **Re-check**. If it fails again, the Inbox lists it under *Needs attention*; *Settings → Needs attention* shows the count |
+| *Settings* shows *Needs attention* | Something an admin must fix (*Needs an administrator*), or a delay that clears by itself (*Recovers automatically*) | Follow the line under *Needs an administrator* |
 | *Rule-based check (limited recall)* | AI was off, unavailable or over a limit for that check | Expected. The result is still valid; rule-based checks find fewer signals |
 | You can't approve: *Another reviewer must decide* | Separation of duties: you reported or are assigned to the work item | For a one-person trial, turn it off (Set up, step 3) |
 | You can't decide: *Only members of the reviewer group can record decisions* | You are not in `article25-reviewers` | Add yourself to the group, then reload the page |

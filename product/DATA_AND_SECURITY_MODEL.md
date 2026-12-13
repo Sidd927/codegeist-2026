@@ -116,6 +116,10 @@ Identity always comes from `context.accountId`; payload identity fields are igno
 | Key compromise or rotation | Signing key leaked or rotated | Encrypted env var; rotation invalidates old signatures → `kid` support | LATER (documented) |
 
 ## 5. Data minimisation and retention
+> **Stage B note (as built):** this table is the Stage 2 plan.
+> - **Not implemented:** the 90-day purges of superseded screenings and of usage counters. Both are kept while the work item exists, or while the app is installed.
+> - **The as-built inventory**, including Stage B redaction (before truncation, on AI-written text and decision signal sets), is [`docs/privacy-data-inventory.md`](../docs/privacy-data-inventory.md).
+
 | Data | Minimisation | Retention |
 |---|---|---|
 | Work-item text | Read in memory only; never stored or logged | — |
