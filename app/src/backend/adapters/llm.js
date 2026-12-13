@@ -10,7 +10,22 @@ export const AI_STATUS = Object.freeze({
   SPEND_CAP: 'spend_cap_reached', // the installation's cumulative AI spending limit is reached
   UNAVAILABLE: 'unavailable', // transport error or timeout
   MALFORMED: 'malformed_output', // no valid tool call / schema violation
+  MODEL_INVALID: 'model_invalid', // the configured model is not offered by Forge LLM (no call made)
 });
+/**
+ * Why a call returned no response, for budget accounting:
+ *  - 'timeout'  no answer in time: the request may still have been processed and billed;
+ *  - 'not_sent' rejected by the SDK's own validation before any request was made;
+ *  - 'rejected' the service refused the request (HTTP 4xx);
+ *  - 'error'    any other failure (HTTP 5xx, network): it may have been processed.
+ */
+export const CALL_FAILURE = Object.freeze({ TIMEOUT: 'timeout', NOT_SENT: 'not_sent', REJECTED: 'rejected', ERROR: 'error' });
+const failureOf = (e) => {
+  if (e?.code === 'timeout') return CALL_FAILURE.TIMEOUT;
+  if (e?.name === 'PromptValidationError') return CALL_FAILURE.NOT_SENT;
+  if (Number.isInteger(e?.status) && e.status >= 400 && e.status < 500) return CALL_FAILURE.REJECTED;
+  return CALL_FAILURE.ERROR;
+};
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))]);
 
@@ -41,8 +56,8 @@ export function createLlmAdapter({ chat, model, timeoutMs, maxTokens = 2000 }) {
           }),
           timeoutMs,
         );
-      } catch {
-        return { status: AI_STATUS.UNAVAILABLE, ms: Date.now() - t0 };
+      } catch (e) {
+        return { status: AI_STATUS.UNAVAILABLE, failure: failureOf(e), httpStatus: Number.isInteger(e?.status) ? e.status : null, ms: Date.now() - t0 };
       }
       const raw = toolArgumentsFrom(res);
       const finish = String(res?.choices?.[0]?.finish_reason ?? res?.choices?.[0]?.stop_reason ?? 'unknown').slice(0, 32);

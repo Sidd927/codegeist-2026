@@ -70,6 +70,12 @@ export function createFakeRepos() {
     async touch({ issueId, now }) {
       if (items.has(issueId)) items.get(issueId).updated_at = now;
     },
+    async queueIfScreened({ issueId, now }) {
+      const r = items.get(issueId);
+      if (!r || r.state !== 'SCREENED') return false;
+      Object.assign(r, { state: 'QUEUED', request_seq: r.request_seq + 1, updated_at: now });
+      return true;
+    },
     async remove(issueId) {
       items.delete(issueId);
     },
@@ -89,6 +95,53 @@ export function createFakeRepos() {
     async removeForIssue(issueId) {
       for (const [k, v] of scr) if (v.issueId === issueId) scr.delete(k);
     },
+    hasCurrentExtraction: async ({ issueId, fp, prefix }) => [...scr.values()].some((s) => s.issueId === issueId && s.fp === fp && String(s.pipelineVersion).startsWith(prefix)),
+  };
+
+  // ai_breaker (schema v017).
+  const breakers = new Map();
+  const aiBreaker = {
+    get: async (scope) => ({ ...(breakers.get(scope) ?? { failures: 0, untilAt: 0 }) }),
+    async set({ scope, failures, untilAt }) {
+      breakers.set(scope, { failures, untilAt });
+    },
+  };
+
+  // text_migration (schema v016): one row per (issue_id, text_version).
+  const mig = new Map();
+  const migKey = (issueId, textVersion) => `${issueId}|${textVersion}`;
+  const textMigration = {
+    probeCandidates: async ({ currentPrefix, textVersion, projects = [], now, limit }) =>
+      [...items.values()]
+        .filter((r) => r.state === 'SCREENED' && scr.has(r.screening_id) && !String(scr.get(r.screening_id).pipelineVersion).startsWith(currentPrefix) && (projects.length === 0 || projects.includes(r.project_key)))
+        .filter((r) => {
+          const m = mig.get(migKey(r.issue_id, textVersion));
+          return !m || (m.state === 'probe_retry' && m.next_at <= now);
+        })
+        .sort((a, b) => Number(dec.some((d) => d.issue_id === b.issue_id)) - Number(dec.some((d) => d.issue_id === a.issue_id)) || a.updated_at - b.updated_at)
+        .slice(0, limit)
+        .map((r) => ({ issue_id: r.issue_id, issue_key: r.issue_key, project_key: r.project_key, screened_fp: r.screened_fp, attempts: mig.get(migKey(r.issue_id, textVersion))?.attempts ?? 0 })),
+    due: async ({ textVersion, states, now, limit }) =>
+      [...mig.values()]
+        .filter((m) => m.text_version === textVersion && states.includes(m.state) && m.next_at <= now && items.get(m.issue_id)?.state === 'SCREENED')
+        .sort((a, b) => a.next_at - b.next_at)
+        .slice(0, limit)
+        .map((m) => ({ ...m })),
+    get: async ({ issueId, textVersion }) => (mig.has(migKey(issueId, textVersion)) ? { ...mig.get(migKey(issueId, textVersion)) } : null),
+    async put({ issueId, textVersion, state, fp = null, confirmedFp = null, attempts = 0, nextAt = 0, now }) {
+      const prev = mig.get(migKey(issueId, textVersion));
+      mig.set(migKey(issueId, textVersion), { issue_id: issueId, text_version: textVersion, state, fp, confirmed_fp: prev?.confirmed_fp ?? confirmedFp, attempts, ai_failures: prev?.ai_failures ?? 0, next_at: nextAt, updated_at: now });
+    },
+    async update({ issueId, textVersion, state, fp, confirmedFp = null, attempts, aiFailures = 0, nextAt, now }) {
+      const m = mig.get(migKey(issueId, textVersion));
+      if (!m) return false;
+      Object.assign(m, { state, fp, confirmed_fp: m.confirmed_fp ?? confirmedFp, attempts, ai_failures: aiFailures, next_at: nextAt, updated_at: now });
+      return true;
+    },
+    counts: async ({ textVersion }) => [...mig.values()].filter((m) => m.text_version === textVersion).reduce((acc, m) => ({ ...acc, [m.state]: (acc[m.state] ?? 0) + 1 }), {}),
+    async removeForIssue(issueId) {
+      for (const k of [...mig.keys()]) if (k.startsWith(`${issueId}|`)) mig.delete(k);
+    },
   };
 
   const usage = {
@@ -98,6 +151,10 @@ export function createFakeRepos() {
       if (!(u.llm_calls < budget)) return false;
       u.llm_calls++;
       return true;
+    },
+    async releaseAiCall({ day }) {
+      const u = use.get(day);
+      if (u && u.llm_calls > 0) u.llm_calls--;
     },
     async record({ day, fallback }) {
       const u = use.get(day) ?? { llm_calls: 0, fallbacks: 0, screenings: 0 };
@@ -109,17 +166,22 @@ export function createFakeRepos() {
   };
 
   const spendState = { micros: 0, calls: 0 };
+  const spendBackground = { micros: 0, calls: 0 };
+  // Scope 'total' is `spendState` (tests set it directly); scope 'background' is `spendBackground`.
+  const spendOf = (scope) => (scope === 'background' ? spendBackground : spendState);
   const spend = {
-    async reserve({ micros, capMicros }) {
-      if (spendState.micros + micros > capMicros) return false;
-      spendState.micros += micros;
-      spendState.calls++;
+    async reserve({ micros, capMicros, scope = 'total' }) {
+      const s = spendOf(scope);
+      if (s.micros + micros > capMicros) return false;
+      s.micros += micros;
+      s.calls++;
       return true;
     },
-    async adjust({ deltaMicros }) {
-      spendState.micros = Math.max(0, spendState.micros + deltaMicros);
+    async adjust({ deltaMicros, scope = 'total' }) {
+      const s = spendOf(scope);
+      s.micros = Math.max(0, s.micros + deltaMicros);
     },
-    get: async () => ({ ...spendState }),
+    get: async (scope = 'total') => ({ ...spendOf(scope) }),
   };
 
   // ---- M3: append-only decisions / assignments / chain (INSERT IGNORE on PK + unique keys) ----
@@ -164,7 +226,15 @@ export function createFakeRepos() {
       const c = chn.find((x) => x.decision_id === id);
       return c ? { seq: c.seq, record: JSON.parse(c.record) } : null;
     },
-    all: async () => chn.map((c) => JSON.parse(c.record)),
+    // Same contract as the SQL repository: whole chain in seq order, optionally afterSeq < seq ≤ upToSeq.
+    all: async ({ upToSeq = null, afterSeq = null } = {}) => {
+      counters.chainReads = (counters.chainReads ?? 0) + 1;
+      return [...chn].sort((a, b) => a.seq - b.seq).filter((c) => (afterSeq === null || c.seq > afterSeq) && (upToSeq === null || c.seq <= upToSeq)).map((c) => JSON.parse(c.record));
+    },
+    lastLegacySeq: async ({ afterSeq = 0 } = {}) => {
+      const s = chn.filter((c) => c.seq > afterSeq && JSON.parse(c.record).v === 2).map((c) => c.seq);
+      return s.length ? Math.max(...s) : null;
+    },
     forDecisions: async (ids) => chn.filter((c) => ids.includes(c.decision_id)).map((c) => ({ seq: c.seq, decisionId: c.decision_id, record: JSON.parse(c.record) })),
   };
   async function inboxCandidates({ projectKey = null, outcome = null, limit = 300 }) {
@@ -289,7 +359,7 @@ export function createFakeRepos() {
   };
   const storeCounts = async () => ({ decisions: dec.length, chain: chn.length, assignments: asg.length });
   const exportReads = {
-    chain: async () => [...chn].sort((a, b) => a.seq - b.seq).map((c) => JSON.parse(c.record)),
+    chain: async ({ upToSeq = null } = {}) => [...chn].sort((a, b) => a.seq - b.seq).filter((c) => upToSeq === null || c.seq <= upToSeq).map((c) => JSON.parse(c.record)),
     decisions: async () => [...dec].sort((a, b) => String(a.issue_id).localeCompare(String(b.issue_id)) || a.seq - b.seq).map(parseD),
     assignments: async () => clone([...asg].sort((a, b) => String(a.issue_id).localeCompare(String(b.issue_id)) || a.seq - b.seq)),
     settings: async () => clone([...sev].sort((a, b) => a.setting.localeCompare(b.setting) || a.seq - b.seq)),
@@ -364,10 +434,12 @@ export function createFakeRepos() {
     for (const arr of [dec, asg, chn, sev, gev, keys, succ, cps, lev, sessions, xfer]) arr.length = 0;
     items.clear();
     scr.clear();
+    mig.clear();
+    breakers.clear();
     restoredChain = 0;
   }
   return {
-    repos: { workItems, screenings, usage, spend, decisions, assignments, chain, inboxCandidates, settingsEvents, gateEvents, gateSnapshot, gateTablesReachable, recordKeys, keySuccessions, trustMaterial, checkpoints, ledgerEvents, recoverySessions, storeCounts, exportReads, restoreReads, restoreWrites, transfers, registerRows, purgeGateEvents },
-    items, scr, use, counters, spendState, dec, asg, chn, sev, gev, keys, succ, cps, lev, sessions, xfer, failures, wipe, restoreStatements,
+    repos: { workItems, screenings, usage, spend, decisions, assignments, chain, inboxCandidates, settingsEvents, gateEvents, gateSnapshot, gateTablesReachable, recordKeys, keySuccessions, trustMaterial, checkpoints, ledgerEvents, recoverySessions, storeCounts, exportReads, restoreReads, restoreWrites, transfers, registerRows, purgeGateEvents, textMigration, aiBreaker },
+    items, scr, use, counters, spendState, spendBackground, dec, asg, chn, sev, gev, keys, succ, cps, lev, sessions, xfer, failures, wipe, restoreStatements, mig,
   };
 }

@@ -11,6 +11,7 @@ import { buildScreeningText } from '../../core/screening-text.js';
 import { severityOf } from '../../core/rules.js';
 import { deriveReviewStatus, STATUS_URGENCY, ATTENTION } from '../../core/review.js';
 import { presentScreening } from './presenter.js';
+import { redactIdentifiers, sanitizeDecisionDetail, sanitizeSignalSet } from '../../core/redact.js';
 import * as validate from '../lib/validate.js';
 
 const PAGE_SIZE = 25;
@@ -23,12 +24,59 @@ const VIEW_FILTER = {
   all: () => true,
 };
 
+/** What the CURRENT text lets Article25 check (the same facts the gate and decide() use). Codes only. */
+const UNSUPPORTED_KINDS = new Set(['media', 'macro', 'synced', 'unknown']);
+const coverageOf = (doc) => {
+  const st = buildScreeningText(doc);
+  return { truncated: st.truncated, unsupported: st.unsupported.filter((k) => UNSUPPORTED_KINDS.has(k)) };
+};
+
 const EXPORT_CHUNK = 1_000_000; // chars per download chunk (≤ ~3 MB UTF-8; responses are limited to 5 MB)
 const UPLOAD_CHUNK = 100_000; // chars per upload chunk (≤ ~300 KB UTF-8; requests are limited to 500 KB)
 const MAX_CHUNKS = 200;
 const TRANSFER_ID = /^[0-9a-f]{32}$/;
 
-export function createDeskServices({ jira, config, log, repos, screening, settings, review, gate, ledger }) {
+export function createDeskServices({ jira, config, log, repos, screening, settings, review, gate, ledger, clock = () => Date.now() }) {
+  /**
+   * Operational notices for Settings: codes and counts only (no work-item text, keys or people).
+   * `kind` says whether Article25 recovers by itself ('recovering') or an administrator must act
+   * ('action'). A notice whose facts cannot be read is shown as such, never as "all clear".
+   */
+  async function operationalNotices(countsByState) {
+    const notices = [];
+    const add = (code, kind, count = null) => notices.push({ code, kind, ...(count === null ? {} : { count }) });
+    const LIMIT = 100;
+    const safe = (p) => Promise.resolve().then(p).then((v) => ({ ok: true, v }), () => ({ ok: false }));
+    const now = clock();
+    const [ai, stuck, unanchored, restore, rescreen] = await Promise.all([
+      screening.aiHealth ? safe(() => screening.aiHealth()) : { ok: true, v: null },
+      safe(() => repos.workItems.listStuck({ olderThan: now - 15 * 60_000, now, limit: LIMIT })),
+      ledger.mode === 'none' ? { ok: true, v: [] } : safe(() => repos.decisions.unanchored(LIMIT)),
+      safe(() => ledger.restoreState()),
+      safe(() => repos.ledgerEvents.latest('rescreen')),
+    ]);
+    if (ai.ok && ai.v) {
+      const h = ai.v;
+      if (h.model === 'unknown') add('ai_model_invalid', 'action');
+      else if (h.model === 'unverified') add('ai_model_unverified', 'recovering');
+      else if (h.model === 'deprecated') add('ai_model_deprecated', 'action');
+      if (h.spendCapReached) add('ai_spend_cap_reached', 'action');
+      if (h.budgetUsedUp) add('ai_budget_used_up', 'recovering');
+      if (h.backgroundPaused) add('ai_background_paused', 'recovering');
+      if (h.unreadable) add('ai_state_unknown', 'recovering');
+    } else if (!ai.ok) add('ai_state_unknown', 'recovering');
+    if (!restore.ok) add('restore_state_unknown', 'recovering');
+    else if (restore.v) add(restore.v === 'verifying' ? 'restore_verifying' : 'restore_incomplete', restore.v === 'verifying' ? 'recovering' : 'action');
+    if (rescreen.ok && rescreen.v?.outcome === 'not_queued') add('rescreen_pending', 'recovering', Number(rescreen.v.summary?.issues ?? 0));
+    if (rescreen.ok && rescreen.v?.outcome === 'gave_up') add('rescreen_gave_up', 'action', Number(rescreen.v.summary?.issues ?? 0));
+    if (countsByState.SCREENING_FAILED) add('screening_failed', 'action', countsByState.SCREENING_FAILED);
+    if (!stuck.ok) add('queue_state_unknown', 'recovering');
+    else if (stuck.v.length) add('screening_delayed', 'recovering', stuck.v.length);
+    if (ledger.mode === 'none') add('record_signing_missing', 'action');
+    if (!unanchored.ok) add('record_state_unknown', 'recovering');
+    else if (unanchored.v.length) add(restore.ok && restore.v ? 'record_signing_paused' : 'record_signing_pending', 'recovering', unanchored.v.length);
+    return { notices, limit: LIMIT };
+  }
   async function safeIsAdmin() {
     try {
       return await jira.isJiraAdmin();
@@ -74,7 +122,7 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
       decidedAt: d.decided_at,
       outcome: d.outcome,
       contentRef: String(d.fp).slice(0, 8), // short evidence-binding reference (not personal data)
-      detail: d.detail ? { carried: d.detail.carried ?? null, added: d.detail.added ?? {}, escalated: d.detail.escalated ?? false, from: d.detail.from ?? null, to: d.detail.to ?? null, reason: d.detail.reason ?? null, recheck: d.detail.recheck ?? null } : null,
+      detail: d.detail ? { carried: d.detail.carried ?? null, added: sanitizeDecisionDetail(d.detail).added ?? {}, escalated: d.detail.escalated ?? false, from: d.detail.from ?? null, to: d.detail.to ?? null, reason: d.detail.reason ?? null, recheck: d.detail.recheck ?? null, unscreenedText: d.detail.unscreenedText === true, unreadableContent: d.detail.unreadableContent === true, olderExtraction: Boolean(d.detail.olderExtraction), updatedCheck: Boolean(d.detail.updatedCheck), redactedCompare: d.detail.redactedCompare === true } : null,
     };
   }
 
@@ -95,6 +143,10 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
     else if (!sameContent) decideReason = view.state === 'SCREENING' ? 'CHECKING' : 'STALE_EVIDENCE';
     // Only the caller's OWN relation is returned (never who else reported or is assigned).
     const youAre = decideReason === 'SOD' ? (doc.reporterId === actorId && doc.assigneeId === actorId ? 'reporter_assignee' : doc.reporterId === actorId ? 'reporter' : 'assignee') : null;
+    // Text longer than Article25 checks and shows can be rejected or questioned, never approved
+    // (enforced in services/review.js; this only tells the form).
+    const cur = buildScreeningText(doc);
+    const approveBlocked = cur.truncated || view.result?.truncated === true ? 'CONTENT_TOO_LONG' : !Array.isArray(cur.unsupported) || cur.unsupported.length ? 'CONTENT_UNREADABLE' : null;
     return {
       status: r.status.status,
       approvedForContent: r.status.approvedForContent,
@@ -104,7 +156,7 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
       decisions: r.decisions.map((d) => presentDecision(d, people, isReviewer, anchors)).reverse(),
       assignments: r.assignments.map((a) => ({ seq: a.seq, assignee: person(people, a.assignee, isReviewer), assignedBy: person(people, a.assigned_by, isReviewer), assignedAt: a.assigned_at })).reverse(),
       binding: sameContent ? { screeningId: stored.row.screening_id, fp: stored.row.screened_fp } : null,
-      permissions: { isReviewer, canDecide: decideReason === null, decideReason, youAre, canAssign: isReviewer },
+      permissions: { isReviewer, canDecide: decideReason === null, decideReason, youAre, canAssign: isReviewer, approveBlocked },
     };
   }
 
@@ -177,7 +229,7 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
       }
       const issue = { id: doc.id, key: doc.key, projectKey: doc.projectKey };
       if (!settings.isProjectInScope(doc.projectKey)) return { access: 'granted', issue, screening: { state: 'OUT_OF_SCOPE', result: null }, features: FEATURES };
-      const view = presentScreening(stored.row, stored.screening, buildScreeningText(doc).fingerprint);
+      const view = { ...presentScreening(stored.row, stored.screening, buildScreeningText(doc).fingerprint), coverage: coverageOf(doc) };
       // The gate preview reads as the app, but only after the as-user read above succeeded.
       const [rb, gatePreview] = await Promise.all([reviewBlock(doc, stored, view, actorId), gate.preview(doc.key)]);
       const you = { isReviewer: rb.permissions.isReviewer, decideReason: rb.permissions.decideReason, youAre: rb.permissions.youAre };
@@ -189,8 +241,8 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
       const key = validate.issueKey(rawKey);
       const { doc, stored } = await readWithScreening(key, null);
       const { blocks, truncated } = adfToBlocks(doc.description);
-      const view = settings.isProjectInScope(doc.projectKey) ? presentScreening(stored.row, stored.screening, buildScreeningText(doc).fingerprint) : { state: 'OUT_OF_SCOPE', result: null };
-      const marksValid = view.result && !['SCREENING', 'SCREENING_FAILED'].includes(view.state) && view.reason !== 'content_changed';
+      const view = settings.isProjectInScope(doc.projectKey) ? { ...presentScreening(stored.row, stored.screening, buildScreeningText(doc).fingerprint), coverage: coverageOf(doc) } : { state: 'OUT_OF_SCOPE', result: null };
+      const marksValid = view.result && !['SCREENING', 'SCREENING_FAILED'].includes(view.state) && !['content_changed', 'reading_changed'].includes(view.reason);
       const inScope = view.state !== 'OUT_OF_SCOPE';
       const [reviewData, gatePreview, gateChecks] = await Promise.all([
         inScope ? reviewBlock(doc, stored, view, actorId) : null,
@@ -251,7 +303,7 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
         assignee: person(people, r.assignee, isReviewer),
         ageMs: now - r.updated_at,
         // Why it is here: up to three of the most important verified signals (kind + label, no quotes).
-        chips: (byId.get(r.screening_id)?.result?.findings ?? []).filter((f) => f.severity === 'high' || f.isNew || f.kind === 'external_sharing').slice(0, 3).map((f) => ({ kind: f.kind, signal: f.signal })),
+        chips: (byId.get(r.screening_id)?.result?.findings ?? []).filter((f) => f.severity === 'high' || f.isNew || f.kind === 'external_sharing').slice(0, 3).map((f) => ({ kind: f.kind, signal: redactIdentifiers(f.signal) })),
         findingCount: byId.get(r.screening_id)?.result?.findings?.length ?? 0,
         mode: byId.get(r.screening_id)?.mode ?? null,
       }));
@@ -378,7 +430,9 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
       if (!Number.isInteger(seq) || seq < 1) throw new AppError(ErrorCode.INVALID_INPUT);
       const row = (await repos.decisions.list(doc.id)).find((d) => Number(d.seq) === seq);
       if (!row) throw new AppError(ErrorCode.NOT_FOUND, 'That decision does not exist.');
-      return ledger.recordBundle(row);
+      // signal_set and detail are not part of the signed record or the decision id, so the redacted
+      // copy shown here verifies exactly like the stored row (rows by earlier builds may be unredacted).
+      return ledger.recordBundle({ ...row, signal_set: sanitizeSignalSet(row.signal_set), detail: sanitizeDecisionDetail(row.detail) });
     },
 
     /** The decision register: every decision on work items the caller can see, newest first. */
@@ -473,6 +527,7 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
     async settingsOverview(actorId) {
       if (!(await safeIsAdmin())) throw new AppError(ErrorCode.NOT_AUTHORISED, 'Settings are available to Jira administrators.');
       const counts = Object.fromEntries((await repos.workItems.countByState()).map((r) => [r.state, Number(r.n)]));
+      const operations = await operationalNotices(counts);
       const [usage, spent] = await Promise.all([repos.usage.get(new Date().toISOString().slice(0, 10)), repos.spend ? repos.spend.get().catch(() => null) : null]);
       // Group membership is checked per person (read:jira-user); listing all members would need an
       // admin-level scope, so the overview reports whether the caller is a reviewer instead of a count.
@@ -487,6 +542,10 @@ export function createDeskServices({ jira, config, log, repos, screening, settin
           { key: 'record', status: ledger.mode === 'none' ? 'not-configured' : 'configured' },
           { key: 'gate', status: await gate.currentMode().then((m) => m.mode).catch(() => 'unknown') },
         ],
+        // What needs attention now, and whether it recovers by itself (codes and counts only).
+        operations,
+        // Progress of the move to the current text extraction (codes and counts only).
+        textMigration: screening.textMigrationStatus ? await screening.textMigrationStatus().catch(() => null) : null,
         screening: {
           ai: aiActive() ? 'on' : 'off',
           aiModel: aiActive() ? settings.aiModel : null,
