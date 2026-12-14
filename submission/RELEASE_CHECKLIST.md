@@ -7,15 +7,15 @@ The sections below were written on 24 Nov as the step-by-step plan. They stay as
 
 | Section | State |
 |---|---|
-| 1. Git and GitHub | Done. PRs #11 and #12 are merged, with CI green; `main` = `e72e57a`. The README, diagrams, screenshots and submission assets are in the branch `release/v1.1.0-submission` |
+| 1. Git and GitHub | Done. PRs #11, #12 and #13 are merged, with CI green; `main` = `90e83cb`; release `v1.1.0` |
 | 2. Documents match the implementation | Done. See `FINAL_VERIFICATION_REPORT.md` §3 (claim verification) |
 | 3. Privacy policy | Done. `docs/privacy-policy.md` on `main`, contact `sidtheone007.hak@gmail.com` |
 | 4. Permissions freeze | Done. The three read scopes, `llm` and no egress are unchanged, and the CI guard enforces them |
-| 5. Production | Done. Variables set (record key `k9620d032c9c3ef19`, AI 300 a day, USD 5 cap); `e72e57a` deployed as Forge 2.1.0 |
+| 5. Production | Done. Variables set (record key `k9620d032c9c3ef19`, AI 300 a day, USD 5 cap); `90e83cb` deployed as Forge 2.2.0 |
 | 6. Forge Sharing | Done. The install link is in the README, `docs/JUDGE_INSTALL.md` and the Devpost copy |
 | 7. Clean-site rehearsal | Done. 13/13 scenarios passed live on a new site (`docs/CLEAN_SITE_REHEARSAL.md` Part 0) |
 | 8. YouTube | Done. Public at https://youtu.be/X1BcYe5Xxeg |
-| 9. Devpost | Joined. Fields filled from `DEVPOST_FINAL_SUBMISSION.md`; the final attestations and Submit are yours |
+| 9. Devpost | Joined; project 1348486. Every non-personal field is filled from `DEVPOST_FINAL_SUBMISSION.md`; your fields, the attestations and Submit are listed in `FINAL_HANDOVER.md` |
 | 10. Your actions | See `FINAL_HANDOVER.md` |
 
 ---

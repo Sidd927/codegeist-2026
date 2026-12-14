@@ -27,13 +27,13 @@ The report for 1.0.0 (23 Nov 2026) is in the git history of this file.
 | UI tests (Vitest, Testing Library, axe) | 140 / 140 |
 | Real-browser colour contrast (Chromium, Atlassian light and dark tokens) | 30 / 30 |
 | Bundles (gzip, all files) | Panel 95.6 KB (budget 200 KB); desk 116.6 KB (budget 400 KB) |
-| CI (GitHub Actions) | Runs the same `npm run check` on every pull request and every push to `main`. PRs #11 and #12 were green before merging |
+| CI (GitHub Actions) | Runs the same `npm run check` on every pull request and every push to `main`. PRs #11, #12 and #13 were green before merging. `npm run check` on `main` at `90e83cb`: exit 0 |
 | `npm audit` | 7 moderate advisories, all reached only through `@forge/manifest` (via `cheerio`/`css-what`, `glob` and `minimatch`). These are manifest-parsing and file-matching libraries that are never given user input. `npm audit fix` would change Forge's own dependency tree, so it was not applied. **Accepted risk**, to be re-checked when Forge publishes updates |
 
 ## 2. Production release
 | Item | State |
 |---|---|
-| Forge environment | `production`, deployed from `main` at `e72e57a` (Forge version 2.1.0, 14 Dec 2026). The install on the rehearsal site is up to date |
+| Forge environment | `production`, deployed from `main` at `90e83cb` (Forge version 2.2.0, 14 Dec 2026; the rehearsal ran on `e72e57a`, version 2.1.0). The install on the rehearsal site is up to date. Release `v1.1.0` is tagged on `90e83cb` |
 | Distribution | Forge Sharing link (in the README, `docs/JUDGE_INSTALL.md` and the Devpost copy). It installs into production only |
 | Record signing | Production key `k9620d032c9c3ef19`, fingerprint `9620 d032 c9c3 ef19 26b7 4ef9 6a9f c5d6 de98 8fef 5b18 9d76 0ea0 7927 9d15 b821`. The private key is an encrypted Forge variable; it was never printed or committed |
 | AI | On, model `claude-haiku-5-5`, 300 checks a day and a USD 5 spending cap per installation |
