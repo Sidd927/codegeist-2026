@@ -47,17 +47,19 @@ Every product claim used in the README, the judge guides, the film or the Devpos
 |---|---|---|---|
 | New and edited work items are checked in the background | `manifest.yml` triggers (created, updated) → `a25-screening` queue → consumer; `core/screening-text.js` (summary and description) | Backend tests; passed live (production, scenario d) | **Yes** |
 | Every finding quotes the exact words; AI quotations are verified against the text | `core/evidence.js`, `verifySignals` in `core/analyse.js` | Tests; passed live: *every quotation verified against the text* | **Yes** |
-| A versioned rules engine sets the outcome; the AI cannot remove findings or lower the outcome | `core/rules.js` (rules `r1.1.0`); `core/analyse.js` `mergeFloor` and `boundByFloor` | Pipeline tests; passed live: *R-SENS-2 … Rules r1.1.0* | **Yes** |
-| A named human makes every approval; nothing is approved automatically | `review.js` (human decisions need a reviewer); system entries are only *invalidated* or *carried over* | Tests; passed live | **Yes** |
+| A versioned rules engine sets the outcome; the AI cannot remove what the rules found or lower an outcome of *Needs information* or higher | `core/rules.js` (rules `r1.1.0`); `core/analyse.js` `mergeFloor` and `boundByFloor` (`FLOOR_BOUND_FROM = NEEDS_INFO`) | Pipeline tests; passed live: *R-SENS-2 … Rules r1.1.0* | **Yes, as worded here.** Below *Needs information* the AI's change type can move *Known processing* to *No concern found* (`R-NEUTRAL`), so "the AI can never lower an outcome" is **No** |
+| Every approval starts with a named reviewer; Article25 only carries an approval over or invalidates it | `review.js` (human decisions need a reviewer); system entries are only `APPROVAL_INVALIDATED` or `APPROVAL_RECONFIRMED` | Tests; passed live. The Record lists a carry-over as *Approved*, decided by *Article25 (automatic)* | **Yes, as worded here.** "Nothing is approved automatically" is **No** without that explanation |
 | The decision is bound to the exact text the reviewer saw | Content fingerprint in the decision ID; stale and concurrent decisions refused | Tests; passed live (decision shows *Content c6972f7e*) | **Yes** |
 | Separation of duties, on by default, audited | `review.js` `SOD_BLOCKED`; settings events | Tests; passed live (scenarios g, h, m) | **Yes** |
-| Jira refuses a protected transition until an approval covers the current text | `jira:workflowValidator` → `core/gate.js` `evaluateGate` | Tests; passed live (production, scenarios f, h, i) | **Yes** |
+| Jira refuses a protected transition until an approval covers the current text (directly or carried over); approval with conditions keeps it closed until a reviewer records *Approve* | `jira:workflowValidator` → `core/gate.js` `evaluateGate` (`ALLOW_APPROVED`, `ALLOW_APPROVED_CARRIED`, `CONDITIONS_OUTSTANDING`) | Tests; passed live (production, scenarios f, h, i, j) | **Yes** |
 | Monitoring records what it would block; Enforcing blocks | `core/gate.js` `applyMode` | Tests; passed live (production, scenarios e, f) | **Yes** |
 | New privacy signals invalidate the approval and close the gate | `recheckVerdict`: anything added, or a more severe outcome | Tests; passed live (production, scenario i) | **Yes** |
-| A re-check that finds nothing new carries the approval over | `recheckVerdict` → *Approval carried over* | Tests; passed live (production, scenario j, second work item) | **Yes, with the AI-variance caveat** |
+| A re-check that finds nothing new carries the approval over | `recheckVerdict` → *Approval carried over* | Tests; passed live (production, scenario j, second work item: *the visitor's* → *each visitor's*) | **Yes, with the AI-variance caveat** |
+| An approval covers one version of the text; any change needs a new approval | – | False: `materialChange` compares categories, criteria, recipients, transfers and the outcome only. A changed purpose, retention period or safeguard, or a signal both checks miss, is carried over | **No.** Listed as a limitation |
 | A harmless edit always keeps the approval | – | Contradicted live: two small edits on the test text were invalidated by AI-assisted re-checks | **No** |
 | Ed25519-signed decisions in a hash chain; whole-record verification | `core/ledger.js`, `core/chain-core.js` | Tests; passed live (*8 signed records … verified*) | **Yes** |
-| Anyone can verify an exported archive offline; one change fails it | `app/scripts/verify-archive.mjs` | Passed live on the production archive: exit 0; changed rationale exit 1; wrong site exit 1; no pin exit 3 | **Yes** |
+| Anyone can verify an exported archive offline; one change fails it | `app/scripts/verify-archive.mjs` | Passed live on the production archive: exit 0; changed rationale exit 1; wrong site exit 1; no pin exit 3. Re-run from a fresh clone with no `npm install`: exit 0 | **Yes** |
+| The record does not depend on trusting the developer | – | False: the developer holds the production signing key | **No.** Say "can be checked outside Jira"; the key holder is listed as a limitation |
 | Restore after a reinstall | Two-step verified restore; restore lock | Tests; passed live in an isolated environment (23 Nov) | **Yes**, as "tested in an isolated environment" |
 | Key rotation with signed successions | `core/ledger.js` | Passed automatically | **Yes, as implementation only** (not as "tested live") |
 | AI within a daily budget and a spending cap, reserved atomically | `usage` and `spend` repositories (conditional SQL updates) | Concurrency tests (20 parallel against the cap, 12 against the budget); passed live: *$0.02 of $5.00 used* | **Yes** |
@@ -81,7 +83,7 @@ Every product claim used in the README, the judge guides, the film or the Devpos
 | Uninstall → reinstall → restore → verify → re-check | **Passed live** in an isolated environment (23 Nov); passed automatically |
 | Killed and large restores; key rotation and loss | **Passed automatically** |
 | Company-managed workflows | **Passed live** (development site, 23 Nov) |
-| The film's product scenes | **Simulated only**: real components and services with synthetic data, plus one live Jira capture |
+| The film's product scenes | **Simulated only**: real components and services with synthetic data, rendered outside Jira, plus one live Jira capture (development site, 23 Nov). Its verifier scene predates the `--site` requirement; that command now exits 3 |
 | A second human reviewer; a site run by someone other than the developer; load during judging | **Not tested** |
 | Nothing | **Blocked** |
 
@@ -101,10 +103,39 @@ Every product claim used in the README, the judge guides, the film or the Devpos
 
 ## 6. Known limitations
 These are listed in the README:
+- Carry-over compares detected signals only.
 - AI-assisted re-checks can vary.
 - Only the summary and description are checked.
 - Redaction is pattern-based.
 - There is no approved-vendor list or inventory editor.
-- One record key signs each environment.
+- One record key signs each environment, and the developer holds it.
 - English only, Jira Cloud only.
 - Article25 is not legal advice.
+
+## 7. Independent judge review and refinement (14 Dec 2026)
+A separate reviewer with read-only access to the repository scored the submission against the five Codegeist criteria, then checked its claims against the code.
+
+| Criterion | Score (out of 10) |
+|---|---|
+| Technological implementation | 9 |
+| Design | 8 |
+| Potential impact | 7 |
+| Innovation / idea | 8 |
+| Presentation | 8 |
+
+Findings confirmed in the code, and what changed:
+
+| Finding | Evidence | Change |
+|---|---|---|
+| "An approval covers one content fingerprint" contradicts carry-over | `core/review.js` `materialChange`, `recheckVerdict` | README, Devpost copy and gallery 06 now say the approval covers the privacy signals the reviewer saw. A new Limitations bullet says carry-over compares detected signals only |
+| The gate wording ignored carry-over and approval with conditions | `core/gate.js` `ALLOW_APPROVED_CARRIED`, `CONDITIONS_OUTSTANDING` | README, Devpost copy and gallery 05 name both |
+| "Nobody and nothing approves automatically" while the Record shows *Approved · Article25 (automatic)* | `services/review.js` writes `APPROVAL_RECONFIRMED`; `Register.jsx` labels it *Approved* | README explains the automatic entries; gallery 07 caption added |
+| "The AI cannot lower the outcome" is too strong | `core/analyse.js` `FLOOR_BOUND_FROM`; `core/rules.js` `R-NEUTRAL` | Reworded to "cannot lower an outcome of *Needs information* or higher" |
+| "A record you don't have to trust us for" | The developer holds the production key | Now "a record that can be checked outside Jira"; key holder added to Limitations |
+| `workflow.svg`: "Nothing can be edited" | Edits are detected, not prevented | Now "Edits are detected" |
+| README step 1: Fernwick is found only with AI on | Rule-based extraction has no vendor list | Reworded |
+| The film's verifier command now exits 3; its product scenes are rendered outside Jira | `verify-archive.mjs` needs `--site` | README demo-video note says both |
+| JUDGE_INSTALL: step 4 offered *Approve with conditions*, then expected the move to be allowed; step 6 started from *In Progress*; §4 pinned the fingerprint from Settings; no clone command; carry-over had no exact text | Gate reasons above; rehearsal | Plain *Approve*; move back to *To Do*; the published fingerprint, `git clone`, the Node warning; the exact rehearsal text (KAN-2) |
+| The Devpost instructions omitted separation of duties and listed Forge LLM as a permission | Install page lists three scopes | Fixed |
+
+Also checked and **not** an issue: the AI-assisted merge does not drop rule-found transfers, because the rule-based extractor does not detect transfers at all (`core/extraction/fallback.js`).

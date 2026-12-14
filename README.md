@@ -2,7 +2,7 @@
 
 **Privacy review that actually enforces the decision.**
 
-Article25 is an Atlassian Forge app for Jira. It reads new and changed work items for planned processing of personal data and sends the ones that need a decision to a privacy reviewer. It can refuse a workflow transition until a reviewer has approved the **current** text. Every decision is signed, and anyone can verify the record outside Jira.
+Article25 is an Atlassian Forge app for Jira. It reads new and changed work items for planned processing of personal data and sends the ones that need a decision to a privacy reviewer. It can refuse a workflow transition until a reviewer's approval covers the **current** text. Every decision is signed, and an exported record can be checked outside Jira.
 
 **[Install on your Jira site](https://developer.atlassian.com/console/install/a2030a0d-5fd0-4ace-8ff5-7cdbfdba0cd1?signature=AYABeN5GTDqN9d%2Fax8uX77%2FqjW8AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBClMAmkR2XTTixmaDNOhQgwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDKWp1L1pwUmNJWXE1wIBEIA7deh6jmwG1Bpnw%2FW0FoqN335yhaeojh74uyUfAEw%2BnhBx9oMAW66f7CUVNDNuy0Ojcy%2FQ2Rkqf%2FNEGj4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEOs%2FYNpIBoiH%2BWaOMnUn%2FpAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMXK4%2BN2I%2BybPba10fAgEQgDufvjbo0ooAvm0ubfLEAQ2gV%2FtWjqhfXyTk5T7idDcc555ab0K0fIs777jeEJgQRmRamu6LL0yhJTxewQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAcFzClltWnoX5ZsaYb%2FPiAMAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxtU3lnYDqd%2F0y8X94CARCAO7Df5DeZajecrPIhoaI3wETedIy6HX%2FTgdQZsYivLTvI7D6TWhTtUqprzPZP7Bq4%2Fn1GfQi0kuhLSYXRAgAAAAAMAAAQAAAAAAAAAAAAAAAAAED0CzIXM5oE%2BDfcV67Vj1H%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKkNCkBzlQWo5dRMNpz3RvRZfVQgufXWM6znGv0JtqzEMyF%2F48%2BrEPbsgywWKACW0qrxcGhdBTaXsJiJbP5DWQfAE8%3D&product=jira)** · [Demo video (4:23)](https://youtu.be/X1BcYe5Xxeg) · [Judge guide (10 minutes)](docs/JUDGE_INSTALL.md) · [What to expect on each screen](docs/JUDGE_JOURNEY.md) · [Privacy policy](docs/privacy-policy.md)
 
@@ -29,7 +29,7 @@ The privacy review usually lives somewhere else: a form, a spreadsheet, an email
 | **Detects** | Checks the summary and description of every created or edited work item in the background. A versioned rules engine sets the outcome (*No concern found*, *Known processing*, *Needs information*, *Review required*, *DPIA likely*). Every finding quotes the exact words it is based on. |
 | **Routes** | Items that need a decision appear in an Inbox for members of a Jira reviewer group, with the evidence highlighted in the text. |
 | **Decides** | A reviewer approves, approves with conditions, requests information or rejects. The decision is bound to a fingerprint of the exact text the reviewer saw. Separation of duties stops people deciding on work items they reported or are assigned to. |
-| **Enforces** | The *Article25 privacy gate* is a Jira workflow validator. On the transitions an admin protects, it allows the move only when a human approval covers the current text. *Monitoring* records what it would block; *Enforcing* blocks, and fails closed. |
+| **Enforces** | The *Article25 privacy gate* is a Jira workflow validator. On the transitions an admin protects, it allows the move only when a human approval covers the current text: directly, or carried over by a re-check that found nothing new. An approval with conditions opens the gate only after a reviewer confirms the conditions by recording *Approve*. *Monitoring* records what it would block; *Enforcing* blocks, and fails closed. |
 | **Records** | Every decision becomes an Ed25519-signed entry in a hash chain. Admins can verify the whole record, export a signed archive, and restore it after a reinstall. |
 | **Verifies** | A command-line verifier checks an exported archive without Jira, network access or secrets, against a fingerprint and site ID pinned outside Jira. |
 
@@ -44,14 +44,14 @@ The privacy review usually lives somewhere else: a form, a spreadsheet, an email
 
 Most privacy tools document a decision. Article25 makes the decision **binding on the work it approved**:
 
-1. **The approval belongs to the text, not the ticket.** It covers one content fingerprint. When the text changes, Article25 checks it again. If anything new appears (a new data category, recipient, transfer or high-risk criterion, or a more severe outcome), the approval is invalidated and the gate closes. If the re-check finds nothing new, the approval is carried over. Either way, History says which and why.
+1. **The approval belongs to the text, not the ticket.** It is bound to a fingerprint of the text the reviewer saw. When the text changes, Article25 checks it again and compares what it detects with what the reviewer approved. If the re-check detects anything new (a data category, recipient, transfer or high-risk criterion, or a more severe outcome), the approval is invalidated and the gate closes. If it detects nothing new, the approval is carried over. Either way, History says which and why. The comparison covers detected signals only, so some edits are carried over that a person might want to see again (see [Limitations](#limitations)).
 2. **Jira enforces it.** The gate runs inside Jira's own workflow engine, on the transitions an admin chooses. It refuses anything it cannot verify.
-3. **The record proves itself.** Decisions are signed and chained. An exported archive is checked offline against a key fingerprint and a site ID that you saved outside Jira. Exit code 0 means verified; anything else does not.
-4. **AI supplies evidence; rules and people decide.** AI-assisted extraction may add findings, but only with quotations that are verified against the text. A deterministic rules engine sets the outcome, and a named human makes every decision.
+3. **The record can be checked outside Jira.** Decisions are signed and chained. An exported archive is checked offline against a key fingerprint and a site ID that you saved outside Jira. Exit code 0 means the archive was signed with that key and has not been changed since; anything else means it was not verified.
+4. **AI supplies evidence; rules and people decide.** AI-assisted extraction may add findings, but only with quotations that are verified against the text. A deterministic rules engine sets the outcome, and every approval starts with a named reviewer. Article25 itself only carries an existing approval over or invalidates it.
 
 ## End-to-end workflow
 
-1. A product manager creates *Add session replay to checkout with Fernwick*. Within about 30 seconds the **Article25 privacy** panel shows **DPIA likely**, with quoted findings for health data, systematic monitoring and sharing with Fernwick.
+1. A product manager creates *Add session replay to checkout with Fernwick*. Within about 30 seconds the **Article25 privacy** panel shows **DPIA likely**, with quoted findings for health data and systematic monitoring and, with AI-assisted checks on, sharing with Fernwick.
 2. A developer tries to move it to *In Progress*. With the gate enforcing, Jira refuses: *"Article25: This work item needs a privacy review…"*
 3. A reviewer opens it from the Inbox, reads the highlighted evidence, and approves with a rationale. The decision is recorded and signed.
 4. The move is now allowed.
@@ -64,7 +64,10 @@ Every step above was run live on the production release on 14 Dec 2026: [CLEAN_S
 
 [![Article25 demo video on YouTube: privacy review that actually enforces the decision](submission/assets/youtube-thumbnail.png)](https://youtu.be/X1BcYe5Xxeg)
 
-**[Watch on YouTube (4:23)](https://youtu.be/X1BcYe5Xxeg)**, with English captions and chapters. The people, vendors and data in it are synthetic. The narration voice, the music and the background office footage are AI-generated; the product footage is Article25's own interface plus one live capture from Jira Cloud.
+**[Watch on YouTube (4:23)](https://youtu.be/X1BcYe5Xxeg)**, with English captions and chapters. The people, vendors and data in it are synthetic. The narration voice, the music and the background office footage are AI-generated.
+
+- **Product scenes** show Article25's own interface components rendering the output of its real services on synthetic data, outside Jira. One scene, Jira refusing the transition, is a live capture from the Jira Cloud development site (23 Nov 2026).
+- **The verifier scene** was recorded before version 1.1.0. The 1.1.0 verifier also needs `--site`; without it, it exits with 3 (*not verified*). The current command is in [JUDGE_INSTALL.md](docs/JUDGE_INSTALL.md#4-check-the-record-yourself-optional-needs-nodejs-2019-or-227-and-the-repository).
 
 ## Screenshots
 
@@ -144,12 +147,12 @@ Design documents: [system architecture](product/SYSTEM_ARCHITECTURE.md) · [data
 | | Deterministic (always) | AI-assisted (optional) |
 |---|---|---|
 | What it does | Extracts signals with rules, then **sets the outcome** with a versioned rules engine (for example `R-SENS-2`, rules `r1.1.0`) | Extracts additional signals and open questions from the text |
-| Can it change the outcome by itself? | Yes: it is the only thing that does | No. It can only add evidence, which the rules then judge |
+| Can it change the outcome by itself? | Yes: it is the only thing that does | No. It can only add evidence, which the rules then judge. When the rules alone reach *Needs information* or higher, the outcome never drops below that. Below it, the AI's reading of the change type (a bug fix, refactoring or configuration change) can lead the rules from *Known processing* to *No concern found* |
 | Evidence | Quotes the text | Every quotation is checked against the text (normalised match); unverified findings are dropped |
 | Limits | None | Daily check budget (300 in production) and a spending cap per installation (USD 5), reserved atomically before each call |
 | When unavailable | n/a | The check is rule-based and labelled *Rule-based check (limited recall)* with the reason |
 
-Nobody and nothing approves automatically. An automatic *No concern found* is never an approval. An approval granted on AI-assisted evidence is never carried over by a rule-based re-check.
+Article25 never grants an approval. An automatic *No concern found* is not an approval and does not open the gate. When the re-check of an approved work item finds nothing new, Article25 records that the reviewer's approval is carried over: the Record lists that entry as *Approved*, decided by *Article25 (automatic)*, after the reviewer's own decision. An approval granted on AI-assisted evidence is never carried over by a rule-based re-check.
 
 ## Privacy and security model
 
@@ -199,12 +202,13 @@ Article25 helps teams run their own privacy reviews. It is honest about what it 
 
 - **It is not legal advice** and does not make anyone compliant with GDPR or any other law. Its findings are prompts for a human decision.
 - **Detection is not complete.** Rule-based checks find fewer signals than AI-assisted ones, and the AI can miss signals or word them differently between runs.
+- **Carry-over compares detected signals only.** A re-check compares data categories, recipients, transfers, high-risk criteria and the outcome with what the reviewer approved. A new purpose or retention period, a removed safeguard, or a signal that both checks missed does not invalidate the approval: it is carried over, and History says so.
 - **AI-assisted re-checks can vary.** After a small wording change, a re-check can list a signal that was not listed before. The approval is then invalidated and a reviewer has to look again. This is deliberate (fail closed), but it means a harmless edit does not always keep an approval.
 - **Only the summary and description are checked.** Comments, attachments and custom fields are not. Content in the description that Article25 cannot read as text (images, files, macros) cannot be approved: the reviewer can only ask for information or reject until it is described in text.
 - **Redaction is pattern-based.** Names and postal addresses are not detected.
 - **The gate protects only the transitions an admin adds it to**, and only while it is enforcing. A Jira admin can remove it.
 - **No inventory editor yet.** There is no approved-vendor list or per-project data inventory, so every recipient is shown as *no approved-vendor list yet*.
-- **One record key per environment.** In production one key signs every installation's records, so auditors pin both the fingerprint and the site ID. The offline verifier runs Article25's own verification code; it is not an independent reimplementation.
+- **One record key per environment, held by the developer.** In production one key, an encrypted Forge environment variable that Article25's developer controls, signs every installation's records, so auditors pin both the fingerprint and the site ID. A valid archive shows that it was signed with that key and has not been changed since; it cannot rule out a record signed by whoever holds the key. The offline verifier runs Article25's own verification code; it is not an independent reimplementation.
 - **English only**, Jira Cloud only.
 
 ## License

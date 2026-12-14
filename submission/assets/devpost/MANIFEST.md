@@ -1,6 +1,6 @@
 # Devpost gallery: manifest
 
-Nine images for the Devpost image gallery, in upload order. Every image is 3000 × 2000 px (3:2, rendered at 2× from a 1500 × 1000 layout), PNG, under 700 KB.
+Nine images for the Devpost image gallery, in upload order. Every image is 3000 × 2000 px (3:2, rendered at 2× from a 1500 × 1000 layout), PNG, under 750 KB.
 
 **Sources.** Each image is made from:
 - the real screenshots in `docs/assets/screenshots/` (production release 1.1.0, Jira Cloud test site, synthetic work items, 14 Dec 2026);
@@ -15,9 +15,9 @@ No generated imagery, stock images or AI artwork. The site ID is withheld in the
 | 2 | `02-workflow.png` | Detect → Review → Decide → Enforce → Record → Verify, with the re-check loop | `workflow.svg` | Six steps inside Jira. A change to the text sends the work item back for a re-check. |
 | 3 | `03-detect-panel.png` | The panel: outcome, key signals, quoted findings, gate state | `panel-blocked.png` | Every finding quotes the words it is based on. |
 | 4 | `04-review.png` | Review workspace: text with numbered evidence, and the findings | `review-workspace-text.png`, `review-workspace-findings.png` | Reviewers see the evidence where it appears in the text. |
-| 5 | `05-enforce.png` | Jira refusing the transition; Settings in Enforcing with coverage and recent gate checks | `jira-transition-refused.png`, `settings-workflow-gate.png` | Jira itself refuses the transition until a reviewer approves the current text. |
-| 6 | `06-invalidation.png` | History: approval invalidated by new signals; approval carried over | `history-invalidated.png`, `history-carried-over.png` | An approval covers one version of the text. |
-| 7 | `07-record-verify.png` | Signed decision record; offline verifier: exit 0 on the real archive, exit 1 after one changed rationale | `record.png`, verifier output | A record you can check without Jira. |
+| 5 | `05-enforce.png` | Jira refusing the transition; Settings in Enforcing with coverage and recent gate checks | `jira-transition-refused.png`, `settings-workflow-gate.png` | Jira itself refuses the transition until a reviewer's approval covers the current text. |
+| 6 | `06-invalidation.png` | History: approval invalidated by new signals; approval carried over | `history-invalidated.png`, `history-carried-over.png` | An approval covers the privacy signals a reviewer saw. New signals invalidate it; an edit with nothing new carries it over. |
+| 7 | `07-record-verify.png` | Signed decision record; offline verifier: exit 0 on the real archive, exit 1 after one changed rationale | `record.png`, verifier output | A record you can check without Jira. Automatic entries mark approvals carried over or invalidated by a re-check. |
 | 8 | `08-architecture.png` | Jira Cloud, Article25 on Forge, the Forge platform, and the offline verifier | `architecture.svg` | Built entirely on Atlassian Forge: three read-only Jira scopes, no egress. |
 | 9 | `09-inbox.png` | The reviewer Inbox, with views, counts, separation of duties and concurrency | `inbox.png` | An Inbox for the privacy team. |
 

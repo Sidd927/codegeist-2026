@@ -19,9 +19,9 @@ Every claim below was checked against the code and the evidence in this reposito
 Article25
 ```
 
-## 2. Elevator pitch (200 characters or fewer; this one has 192)
+## 2. Elevator pitch (200 characters or fewer; this one has 196)
 ```
-Privacy review that actually enforces the decision: quoted evidence from every Jira work item, a human approval bound to the exact text, a workflow gate, and a signed record anyone can verify.
+Privacy review that actually enforces the decision: quoted evidence from every Jira work item, a human approval bound to the exact text, a workflow gate, and a signed record you can check offline.
 ```
 
 ## 3. Category: Apps for Software Teams
@@ -44,7 +44,7 @@ Privacy review that actually enforces the decision: quoted evidence from every J
 
 ## 5. Short description (gallery card)
 ```
-Article25 checks new and changed Jira work items for planned processing of personal data and quotes the exact words behind every finding. A privacy reviewer decides in the review desk, and the approval is bound to that exact text. A Jira workflow gate lets the work move only when the current text is approved. Every decision is signed into a record anyone can verify offline.
+Article25 checks new and changed Jira work items for planned processing of personal data and quotes the exact words behind every finding. A privacy reviewer decides in the review desk, and the approval is bound to that exact text. A Jira workflow gate lets the work move only when a reviewer's approval covers the current text. Every decision is signed into a record that can be checked offline.
 ```
 
 ## 6. About the project (paste as Markdown)
@@ -64,7 +64,7 @@ We wanted to close that gap inside Jira: not another warning, but a review that 
 1. **Detect.** Every created or edited work item is checked in the background.
    - Every finding quotes the exact words it is based on.
    - A versioned rules engine sets the outcome: *No concern found*, *Known processing*, *Needs information*, *Review required* or *DPIA likely*.
-   - Optional AI-assisted extraction (Atlassian's Forge LLM, within a daily budget and a spending cap) can add findings. Each AI quotation must be found in the text, or the finding is dropped. The rule-based check always runs as a floor, so the AI can add evidence but cannot remove what the rules found or lower the outcome they reach.
+   - Optional AI-assisted extraction (Atlassian's Forge LLM, within a daily budget and a spending cap) can add findings. Each AI quotation must be found in the text, or the finding is dropped. The rule-based check always runs as a floor: the AI can add evidence but cannot remove what the rules found, and when the rules alone reach *Needs information* or higher, the outcome cannot drop below that.
    - Each result says whether it was AI-assisted or rule-based.
 2. **Review.** Members of a Jira reviewer group get an Inbox and a review workspace: the text with numbered evidence on one side, the findings and the decision form on the other.
 3. **Decide.** Approve, approve with conditions, request information, or reject.
@@ -73,14 +73,16 @@ We wanted to close that gap inside Jira: not another warning, but a review that 
    - **Separation of duties** (on by default; turning it off is audited) stops people deciding on work items they reported or are assigned to.
 4. **Enforce.** The *Article25 privacy gate* is a Jira workflow validator that administrators add to any transition.
    - **Monitoring** records what it would block; **Enforcing** blocks.
-   - The gate allows a move only when a human approval covers the **current** text and its signed record verifies. Anything it cannot verify is refused, with a clear reason in Jira.
+   - The gate allows a move only when a human approval covers the **current** text (directly, or carried over by a re-check that found nothing new) and its signed record verifies. Anything it cannot verify is refused, with a clear reason in Jira.
+   - An approval with conditions keeps the gate closed until a reviewer confirms the conditions by recording *Approve*.
    - Settings shows which workflows really carry the gate.
-5. **Re-check.** When the text changes, Article25 checks it again.
-   - If anything new appears (a data category, a recipient, a transfer, a high-risk criterion, or a more severe outcome), the approval is invalidated and the gate closes.
-   - If nothing new appears, the approval is carried over. History says which, and why.
+5. **Re-check.** When the text changes, Article25 checks it again and compares what it detects with what the reviewer approved.
+   - If the re-check detects anything new (a data category, a recipient, a transfer, a high-risk criterion, or a more severe outcome), the approval is invalidated and the gate closes.
+   - If it detects nothing new, the approval is carried over, and the Record lists the carry-over as an automatic entry after the reviewer's decision. History says which, and why.
+   - The comparison covers detected signals only: a changed purpose or retention period, or something both checks missed, is carried over. The README lists this under Limitations.
 6. **Record and verify.** Every decision is an Ed25519-signed entry in a hash chain.
    - Administrators verify the whole record and export a signed archive.
-   - Anyone can verify the archive offline with one script, against a key fingerprint and site ID pinned outside Jira.
+   - Anyone can verify the archive offline with one script, against a key fingerprint and site ID pinned outside Jira. This proves the archive was signed with Article25's production key and not changed since. That key is held by the developer, so it does not rule out a record signed by the key holder.
    - After a reinstall, a two-step verified restore rebuilds the record.
 
 ### How we built it
@@ -106,13 +108,13 @@ We wanted to close that gap inside Jira: not another warning, but a review that 
 ### Challenges we ran into
 - **Uninstalling a Forge app deletes its data.** A record you can trust had to live outside the app: a signed archive, and a restore that verifies every entry before trusting any of it.
 - **Time limits versus large restores.** Restores write in small batches within Forge's invocation limits and resume safely, with the gate held closed until they finish.
-- **AI that sounds right but isn't.** Every AI finding must quote the text verbatim, and the rules always run as a floor. A signal suppressed by the model (including by a prompt injection in the work item) cannot produce a cleaner outcome.
+- **AI that sounds right but isn't.** Every AI finding must quote the text verbatim, and the rules always run as a floor. A signal the model leaves out (including because of a prompt injection in the work item) cannot lower an outcome that the rules alone already rate *Needs information* or higher.
 - **AI variance on re-checks.** An AI-assisted re-check of a lightly edited text can name a signal it did not name before. We chose to fail closed: that invalidates the approval and a reviewer looks again. We document it as a limitation rather than tune it away.
 - **Honest setup.** Installing an app protects nothing until a workflow transition carries the gate. Getting started had to say *Not protected* truthfully, which meant scanning workflows for the gate.
 
 ### Accomplishments that we're proud of
-- **Approvals that stop covering changed work**, automatically, enforced by a real Jira gate.
-- **A record you don't have to trust us for**: signed, chained, exportable and verifiable offline. Change one rationale in an exported archive and the verifier says NOT VALID.
+- **Approvals that stop covering work when a re-check finds new privacy signals**, automatically, enforced by a real Jira gate.
+- **A record that can be checked outside Jira**: signed, chained, exportable and verifiable offline. Change one rationale in an exported archive and the verifier says NOT VALID.
 - **AI that can add evidence but never decide**, with spending limits enforced on the server.
 - **Live-tested on the production release, on a new Jira Cloud site** (14 Dec 2026). That run covered:
   - install;
@@ -167,15 +169,16 @@ https://developer.atlassian.com/console/install/a2030a0d-5fd0-4ace-8ff5-7cdbfdba
 ```
 Install Article25 with the link above, on a Jira Cloud site where you are a site admin. The full guide, about 10 minutes, is https://github.com/Sidd927/codegeist-2026/blob/main/docs/JUDGE_INSTALL.md
 
-1. Install, choose your site, and accept the permissions: three read-only Jira scopes, plus Forge LLM for the optional AI-assisted checks. Article25 has no external network access.
+1. Install, choose your site, and accept the permissions: three read-only Jira scopes. Article25 has no external network access; its optional AI-assisted checks run on Atlassian's Forge LLM.
 2. Create the group article25-reviewers (admin.atlassian.com → Directory → Groups) and add yourself.
-3. Add the gate to one transition. For a team-managed project: Space settings → Work types → Task → Edit workflow → select the transition into In Progress → Validate details → Article25 privacy gate → Add → Update workflow.
-4. Open Apps → Article25 → Settings → Workflow gate. Check that the workflow is listed as Complete, then choose Start enforcing.
-5. Create a work item with the test text from the guide. Within about 30 seconds the Article25 privacy panel shows the outcome and quoted findings.
-6. Try to move it to In Progress: Jira refuses, with Article25's reason.
-7. Approve it in Article25 → Inbox, then move it again: it is allowed.
-8. Add the sentence from the guide that sends email addresses to a vendor: the approval is invalidated and the gate closes again.
-9. Settings → Decision record and recovery → Verify the whole record, then Download signed archive. The guide shows how to verify it offline.
+3. If you are the only tester, open Apps → Article25 → Settings → Review → Separation of duties and choose Turn off, so you can decide on a work item you reported. The change is audited; turn it back on afterwards.
+4. Add the gate to one transition. For a team-managed project: Space settings → Work types → Task → Edit workflow → select the transition into In Progress → Validate details → Article25 privacy gate → Add → Update workflow.
+5. Open Apps → Article25 → Settings → Workflow gate. Check that the workflow is listed as Complete, then choose Start enforcing.
+6. Create a work item with the test text from the guide. Within about 30 seconds the Article25 privacy panel shows the outcome and quoted findings.
+7. Try to move it to In Progress: Jira refuses, with Article25's reason.
+8. Open it from Apps → Article25 → Inbox, choose Approve (not Approve with conditions, which keeps the gate closed until the conditions are confirmed), add a rationale and record the decision. Move it again: it is allowed.
+9. Move it back to To Do, then add the sentence from the guide that sends email addresses to a vendor: the approval is invalidated and Jira refuses the move to In Progress again.
+10. Settings → Decision record and recovery → Verify the whole record, then Download signed archive. The guide shows how to verify it offline.
 
 Every screen and its expected result: https://github.com/Sidd927/codegeist-2026/blob/main/docs/JUDGE_JOURNEY.md
 Privacy policy: https://github.com/Sidd927/codegeist-2026/blob/main/docs/privacy-policy.md
@@ -184,8 +187,9 @@ Privacy policy: https://github.com/Sidd927/codegeist-2026/blob/main/docs/privacy
 **Permissions judges will see:**
 - `read:jira-work`: read the work-item text to check it, and for the gate;
 - `read:jira-user`: reviewer-group membership and names;
-- `read:workflow:jira`: show which transitions carry the gate;
-- Forge LLM: the optional AI-assisted checks, within a daily budget and a spending cap.
+- `read:workflow:jira`: show which transitions carry the gate.
+
+The optional AI-assisted checks use Atlassian's Forge LLM (no external network access), within a daily budget and a spending cap. The install screen lists only the three Jira scopes.
 
 ## 10. Video demo link
 ```
@@ -206,5 +210,8 @@ Upload the nine images in `submission/assets/devpost/` in order: `01-cover.png` 
 - "Article25" is a product name, not a claim of GDPR compliance.
 - Data stays in Forge SQL. There is no egress, and work-item text is never stored or logged.
 - An AI-assisted re-check can invalidate an approval after a harmless edit (fail closed). Do not claim that harmless edits always keep the approval.
+- Carry-over compares detected signals only. Do not claim that every change to a work item needs a new approval.
+- The production signing key is held by the developer. Do not claim the record is independent of the developer.
+- The film's product scenes are rendered outside Jira, except the live Jira refusal; its verifier scene predates the `--site` requirement.
 - Only the summary and description are checked.
 - There is no approved-vendor list yet, so recipients are never marked as new or known to a project.

@@ -22,7 +22,7 @@
   </defs>
   <rect class="bg" x="0" y="0" width="1200" height="380"/>
   <text class="title" x="40" y="46">From a Jira work item to a verifiable decision</text>
-  <text class="sub" x="40" y="70">Rules set the outcome. A human decides. Jira enforces the decision on the exact text that was approved.</text>
+  <text class="sub" x="40" y="70">Rules set the outcome. A human decides. Jira holds the work until an approval covers the current text.</text>
 
   <!-- six cards: x = 40 + i*190, width 166 -->
   <g>
@@ -65,8 +65,8 @@
     <text class="h" x="656" y="139">ENFORCE</text>
     <text class="p" x="626" y="170">A workflow validator</text>
     <text class="p" x="626" y="189">refuses the transition</text>
-    <text class="p" x="626" y="208">unless the current text</text>
-    <text class="p" x="626" y="227">is approved.</text>
+    <text class="p" x="626" y="208">unless an approval</text>
+    <text class="p" x="626" y="227">covers the current text.</text>
     <text class="where" x="626" y="260">monitor · enforce</text>
   </g>
   <g>
@@ -76,8 +76,8 @@
     <text class="h" x="846" y="139">RECORD</text>
     <text class="p" x="816" y="170">Every decision is an</text>
     <text class="p" x="816" y="189">Ed25519-signed entry</text>
-    <text class="p" x="816" y="208">in a hash chain. Nothing</text>
-    <text class="p" x="816" y="227">can be edited.</text>
+    <text class="p" x="816" y="208">in a hash chain. Edits</text>
+    <text class="p" x="816" y="227">are detected.</text>
     <text class="where" x="816" y="260">record · export</text>
   </g>
   <g>
@@ -101,6 +101,6 @@
 
   <!-- change loop: from Enforce back to Detect -->
   <path class="loop" d="M693,278 L693,318 L123,318 L123,282" marker-end="url(#ahr)"/>
-  <text class="looptext" x="408" y="346" text-anchor="middle">The text changes: re-check. New privacy signals invalidate the approval and the gate closes again;</text>
-  <text class="looptext" x="408" y="366" text-anchor="middle">an edit that adds nothing new carries the approval over. History says which, and why.</text>
+  <text class="looptext" x="408" y="346" text-anchor="middle">The text changes: re-check. New privacy signals found by the re-check invalidate the approval;</text>
+  <text class="looptext" x="408" y="366" text-anchor="middle">if it finds nothing new, the approval is carried over. History says which, and why.</text>
 </svg>

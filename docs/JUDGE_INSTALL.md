@@ -1,6 +1,6 @@
 # Installing and trying Article25 (judges)
 
-This guide was run end to end with the production release (1.1.0) on a new Jira Cloud site on 14 Dec 2026: see [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md). A step-by-step checklist with the exact screens and expected results is in [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md). The test texts below were checked with the app's own rules engine; AI-assisted checks may add findings, and they never remove them.
+This guide was run end to end with the production release (1.1.0) on a new Jira Cloud site on 14 Dec 2026: see [CLEAN_SITE_REHEARSAL.md](CLEAN_SITE_REHEARSAL.md). A step-by-step checklist with the exact screens and expected results is in [JUDGE_JOURNEY.md](JUDGE_JOURNEY.md). The test texts below were checked with the app's own rules engine; AI-assisted checks may add findings to the ones listed.
 
 **Time:** about 10 minutes.
 
@@ -64,23 +64,45 @@ The names in these texts are invented.
 4. **Review it.**
    - In the panel, choose **Review in Article25**, or open *Apps → Article25 → Inbox* and then the work item.
    - Select a finding to see its words highlighted.
-   - Choose **Approve** (or **Approve with conditions**), give a short rationale and choose **Record decision**.
+   - Choose **Approve**, give a short rationale and choose **Record decision**.
    - Expected: *Decision recorded and signed*. If it says *signature pending*, wait a minute: the gate stays closed until the record is signed.
+   - If you see *Another reviewer must decide* instead of the form, you reported this work item: turn off separation of duties (Set up, step 3).
+   - *Approve with conditions* keeps protected transitions closed until a reviewer confirms the conditions by recording **Approve**. Use plain **Approve** for this walkthrough.
 5. **Move it to In Progress again.** It is allowed, because the approval covers the current text.
-6. **Change the text.** Add this sentence to the description: *Send shopper email addresses to Tidepost for follow-up texts.*
-   - Within about 30 seconds the approval is **invalidated**: contact data is new.
-   - The gate blocks again until a reviewer re-approves.
-   - When a later edit leaves the re-check with nothing new, the approval is **carried over** and History says why. The AI-assisted re-check can list a signal it did not list before, even after a small wording change. The approval is then invalidated and History names that signal: Article25 never carries an approval over a signal a reviewer has not seen approved. A short, plain text (for example a newsletter sign-up form that collects email addresses for Mailjet) shows the carry-over most reliably.
-7. **See the record.**
+6. **Change the text.**
+   - Move the work item back to *To Do* first. The gate protects the move into *In Progress*, so this lets you try that move again.
+   - Add this sentence to the description: *Send shopper email addresses to Tidepost for follow-up texts.*
+   - Within about 30 seconds the approval is **invalidated**: contact data and a new recipient are new. History lists what is new since the approval.
+   - Try to move it to *In Progress*: with the gate enforcing, Jira refuses again until a reviewer approves the new text.
+7. **See an approval carried over (optional).** When an edit leaves the re-check with nothing new, the approval is **carried over** and History says why. A short, plain text shows this most reliably. This is the text used in the rehearsal:
+   - Create a second work item. **Summary:** *Add a newsletter sign-up form to the footer*. **Description:** *Collect the visitor's email address in a footer form and add it to the Mailjet newsletter list.*
+   - Approve it as in step 4.
+   - Change *the visitor's* to *each visitor's*.
+   - Expected: History shows *Approval carried over: the text changed but no new privacy signals were found*, and the move to *In Progress* is allowed.
+   - On a text with many signals, an AI-assisted re-check can list a signal it did not list before, even after a small wording change. The approval is then invalidated and History names that signal.
+   - The re-check compares data categories, recipients, transfers, high-risk criteria and the outcome. A changed purpose or retention period is carried over: see *Limitations* in the [README](../README.md#limitations).
+8. **See the record.**
    - *Record* lists every decision with its signature.
    - *Settings → Decision record and recovery* → **Verify the whole record**, then **Download signed archive**.
 
 ## 4. Check the record yourself (optional, needs Node.js 20.19+ or 22.7+ and the repository)
 
+The verifier needs no `npm install`:
+
 ```bash
-node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json --fingerprint "<fingerprint shown in Settings>" --site <site ID shown in Settings>
+git clone https://github.com/Sidd927/codegeist-2026.git
 ```
 
+```bash
+cd codegeist-2026
+```
+
+```bash
+node app/scripts/verify-archive.mjs article25-record-<date>-seq<N>.json --fingerprint "9620 d032 c9c3 ef19 26b7 4ef9 6a9f c5d6 de98 8fef 5b18 9d76 0ea0 7927 9d15 b821" --site <site ID shown in Settings>
+```
+
+- Pin the fingerprint from this guide or the README, not from *Settings*: a value copied from the site you are checking proves less. *Settings → Decision record* shows the same fingerprint, so you can compare them.
+- Node may first print a `MODULE_TYPELESS_PACKAGE_JSON` warning. It is harmless.
 - It prints **VALID and complete** and exits with code 0. If one character of the file is changed, it reports what is wrong and exits with 1.
 - Without `--fingerprint` or `--site` it exits with 3, *not verified*. The same record key signs every Article25 site, so both values are needed.
 - The archive is checked as it was when exported. The verifier cannot tell whether a newer export exists.
