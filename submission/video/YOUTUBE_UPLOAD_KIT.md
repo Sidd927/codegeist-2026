@@ -22,7 +22,7 @@ Article25 — Privacy Review That Actually Enforces the Decision | Codegeist 202
 ```
 Article25 is a Jira app, built on Atlassian Forge, that makes a privacy review part of the workflow and enforces it.
 
-When a work item describes new processing of personal data, Article25 finds it and quotes the exact words. It then routes the item to a privacy reviewer, and binds the reviewer's approval to that exact text. A Jira workflow gate refuses the transition until the approval exists. If the text changes and the re-check finds new privacy signals, the approval is invalidated and the gate closes again. Every decision is signed into a hash chain that anyone can verify offline.
+When a work item describes new processing of personal data, Article25 finds it and quotes the exact words. It then routes the item to a privacy reviewer, and binds the reviewer's approval to that exact text. A Jira workflow gate refuses the transition until an approval covers the current text. If the text changes and the re-check finds new privacy signals, the approval is invalidated and the gate closes again; if it finds nothing new, the approval is carried over. Every decision is signed into a hash chain, and an exported archive can be checked offline.
 
 - Detect: new and changed work items are checked in the background. A versioned rules engine sets the outcome; optional AI-assisted extraction can add evidence, and every quotation is verified against the text.
 - Review and decide: an Inbox and a review workspace for a Jira reviewer group, with separation of duties.
@@ -47,7 +47,8 @@ Chapters
 
 About this video
 - All people, vendors, work items and data are synthetic and invented.
-- The product footage shows Article25's own interface, plus one live capture from Jira Cloud.
+- The product scenes show Article25's own interface components rendering its real services on synthetic data, outside Jira. One scene, Jira refusing the transition, is a live capture from the Jira Cloud development site (23 Nov 2026).
+- The verifier scene was recorded before version 1.1.0, which also needs --site. The current command is in docs/JUDGE_INSTALL.md in the repository.
 - The narration is a synthetic voice (Gemini TTS), the music is AI-generated (Lyria), and the background office footage is AI-generated. The end card says so too.
 - Article25 helps teams run their own privacy reviews. It is not legal advice and does not make anyone compliant with any law.
 

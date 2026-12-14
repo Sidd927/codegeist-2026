@@ -42,13 +42,13 @@ The working log for the final release and submission phase. It is updated as eac
 | 5 | Film review and YouTube | done: public at https://youtu.be/X1BcYe5Xxeg | No material issue in the film. Kit: `submission/video/YOUTUBE_UPLOAD_KIT.md`; thumbnail `submission/assets/youtube-thumbnail.png`. The 45.7 MB file exceeds the browser tool's 10 MB upload limit, so the owner selects it in YouTube Studio |
 | 6 | Devpost gallery | done | `submission/assets/devpost/` (9 images, 3000 × 2000) and `MANIFEST.md` |
 | 7 | Devpost copy | done | `submission/DEVPOST_FINAL_SUBMISSION.md` (category: Apps for Software Teams; bonus: none) |
-| 8 | Devpost form | in progress | The owner joined Codegeist 2026 and solved the CAPTCHA on 14 Dec. Before that, the account had not joined. Joining means accepting the rules and eligibility terms, which is the owner's personal attestation. No Article25 project exists yet, so creating one is not a duplicate |
-| 9 | Commit, PR, CI, merge | in progress | branch `release/v1.1.0-submission` |
-| 10 | Judge review and handover | pending | |
+| 8 | Devpost form | done up to the owner's fields | The owner joined Codegeist 2026 and solved the CAPTCHAs on 14 Dec. Project 1348486 created (no duplicate). Overview, details (story, tags, links, gallery 01–09 with captions, video) and the non-personal *Additional info* fields saved and checked on the public page. Left for the owner: country, province, organisation, two rating scales, three eligibility statements, the Terms checkbox and Submit (`FINAL_HANDOVER.md`) |
+| 9 | Commit, PR, CI, merge, deploy, tag | done | PR #13 merged with CI green (`main` = `90e83cb`); `npm run check` on `main` exit 0; deployed to production as Forge 2.2.0, rehearsal install *Up-to-date*; release `v1.1.0` on `90e83cb` |
+| 10 | Judge review and handover | done | Scores 9/8/7/8/8; confirmed findings fixed in README, judge guides, Devpost copy, diagram, gallery and YouTube description (`FINAL_VERIFICATION_REPORT.md` §7); `FINAL_HANDOVER.md` |
 
 ## Unresolved issues
 
-- The film has been checked automatically but not yet watched and heard at normal speed by a person.
+- The film has been checked automatically but not yet watched and heard at normal speed by a person. Its product scenes are rendered outside Jira (except the live refusal) and its verifier command predates `--site`; both are disclosed.
 - The install page shows the app name in lower case (*article25*). The owner can rename the app in the developer console.
 - No licence has been chosen: the README says all rights are reserved until the owner decides.
 
@@ -58,3 +58,4 @@ The working log for the final release and submission phase. It is updated as eac
 |---|---|---|
 | #11 Release 1.1.0 | Stage A–E hardening, privacy policy, production release | merged 13 Dec (UTC) |
 | #12 Production rehearsal fixes and judge guide | `e91f76a`, `51fd0d0`, `151cc5a` | merged 13 Dec (UTC), `main` = `e72e57a` |
+| #13 Submission: README, diagrams, screenshots, Devpost copy and gallery | `437fab0`, `f4a5482`, `3d70d60`, `d2277cc`, `9bd2265` | merged 14 Dec, `main` = `90e83cb`, tagged `v1.1.0` |
