@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="t d">
+  <title id="t">Article25 workflow</title>
+  <desc id="d">Six steps: Detect, Review, Decide, Enforce, Record, Verify. A change to the text sends the work item back to Detect; the approval is carried over only when the re-check finds nothing new.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .card { fill: #f7f8f9; stroke: #dcdfe4; stroke-width: 1.5; }
+    .accent { fill: #0c66e4; }
+    .gate { fill: #c9372c; }
+    .num { font: 600 13px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #ffffff; }
+    .h { font: 700 19px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #172b4d; letter-spacing: 0.04em; }
+    .p { font: 400 13.5px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #44546f; }
+    .where { font: 500 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #626f86; }
+    .arrow { stroke: #8590a2; stroke-width: 2; fill: none; }
+    .loop { stroke: #c9372c; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+    .looptext { font: 500 13.5px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #ae2e24; }
+    .title { font: 700 22px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #172b4d; }
+    .sub { font: 400 14px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #626f86; }
+  </style>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8590a2"/></marker>
+    <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9372c"/></marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="1200" height="380"/>
+  <text class="title" x="40" y="46">From a Jira work item to a verifiable decision</text>
+  <text class="sub" x="40" y="70">Rules set the outcome. A human decides. Jira holds the work until an approval covers the current text.</text>
+
+  <!-- six cards: x = 40 + i*190, width 166 -->
+  <g>
+    <rect class="card" x="40" y="100" width="166" height="176" rx="8"/>
+    <rect class="accent" x="40" y="100" width="166" height="6" rx="3"/>
+    <circle class="accent" cx="64" cy="132" r="13"/><text class="num" x="64" y="137" text-anchor="middle">1</text>
+    <text class="h" x="86" y="139">DETECT</text>
+    <text class="p" x="56" y="170">Each new or edited</text>
+    <text class="p" x="56" y="189">work item is checked.</text>
+    <text class="p" x="56" y="208">Every finding quotes</text>
+    <text class="p" x="56" y="227">the exact words.</text>
+    <text class="where" x="56" y="260">issue panel</text>
+  </g>
+  <g>
+    <rect class="card" x="230" y="100" width="166" height="176" rx="8"/>
+    <rect class="accent" x="230" y="100" width="166" height="6" rx="3"/>
+    <circle class="accent" cx="254" cy="132" r="13"/><text class="num" x="254" y="137" text-anchor="middle">2</text>
+    <text class="h" x="276" y="139">REVIEW</text>
+    <text class="p" x="246" y="170">Reviewers see the text</text>
+    <text class="p" x="246" y="189">with the evidence</text>
+    <text class="p" x="246" y="208">highlighted, in an</text>
+    <text class="p" x="246" y="227">Inbox inside Jira.</text>
+    <text class="where" x="246" y="260">desk · workspace</text>
+  </g>
+  <g>
+    <rect class="card" x="420" y="100" width="166" height="176" rx="8"/>
+    <rect class="accent" x="420" y="100" width="166" height="6" rx="3"/>
+    <circle class="accent" cx="444" cy="132" r="13"/><text class="num" x="444" y="137" text-anchor="middle">3</text>
+    <text class="h" x="466" y="139">DECIDE</text>
+    <text class="p" x="436" y="170">Approve, approve with</text>
+    <text class="p" x="436" y="189">conditions, ask, or</text>
+    <text class="p" x="436" y="208">reject. Bound to the</text>
+    <text class="p" x="436" y="227">text's fingerprint.</text>
+    <text class="where" x="436" y="260">separation of duties</text>
+  </g>
+  <g>
+    <rect class="card" x="610" y="100" width="166" height="176" rx="8"/>
+    <rect class="gate" x="610" y="100" width="166" height="6" rx="3"/>
+    <circle class="gate" cx="634" cy="132" r="13"/><text class="num" x="634" y="137" text-anchor="middle">4</text>
+    <text class="h" x="656" y="139">ENFORCE</text>
+    <text class="p" x="626" y="170">A workflow validator</text>
+    <text class="p" x="626" y="189">refuses the transition</text>
+    <text class="p" x="626" y="208">unless an approval</text>
+    <text class="p" x="626" y="227">covers the current text.</text>
+    <text class="where" x="626" y="260">monitor · enforce</text>
+  </g>
+  <g>
+    <rect class="card" x="800" y="100" width="166" height="176" rx="8"/>
+    <rect class="accent" x="800" y="100" width="166" height="6" rx="3"/>
+    <circle class="accent" cx="824" cy="132" r="13"/><text class="num" x="824" y="137" text-anchor="middle">5</text>
+    <text class="h" x="846" y="139">RECORD</text>
+    <text class="p" x="816" y="170">Every decision is an</text>
+    <text class="p" x="816" y="189">Ed25519-signed entry</text>
+    <text class="p" x="816" y="208">in a hash chain. Edits</text>
+    <text class="p" x="816" y="227">are detected.</text>
+    <text class="where" x="816" y="260">record · export</text>
+  </g>
+  <g>
+    <rect class="card" x="990" y="100" width="170" height="176" rx="8"/>
+    <rect class="accent" x="990" y="100" width="170" height="6" rx="3"/>
+    <circle class="accent" cx="1014" cy="132" r="13"/><text class="num" x="1014" y="137" text-anchor="middle">6</text>
+    <text class="h" x="1036" y="139">VERIFY</text>
+    <text class="p" x="1006" y="170">Anyone can check an</text>
+    <text class="p" x="1006" y="189">exported archive offline,</text>
+    <text class="p" x="1006" y="208">against a pinned key</text>
+    <text class="p" x="1006" y="227">and site.</text>
+    <text class="where" x="1006" y="260">verify-archive.mjs</text>
+  </g>
+
+  <!-- forward arrows -->
+  <path class="arrow" d="M208,188 L228,188" marker-end="url(#ah)"/>
+  <path class="arrow" d="M398,188 L418,188" marker-end="url(#ah)"/>
+  <path class="arrow" d="M588,188 L608,188" marker-end="url(#ah)"/>
+  <path class="arrow" d="M778,188 L798,188" marker-end="url(#ah)"/>
+  <path class="arrow" d="M968,188 L988,188" marker-end="url(#ah)"/>
+
+  <!-- change loop: from Enforce back to Detect -->
+  <path class="loop" d="M693,278 L693,318 L123,318 L123,282" marker-end="url(#ahr)"/>
+  <text class="looptext" x="408" y="346" text-anchor="middle">The text changes: re-check. New privacy signals found by the re-check invalidate the approval;</text>
+  <text class="looptext" x="408" y="366" text-anchor="middle">if it finds nothing new, the approval is carried over. History says which, and why.</text>
+</svg>

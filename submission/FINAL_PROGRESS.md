@@ -1,5 +1,7 @@
 # Final release: progress checklist (persistent)
 
+> **Superseded on 14 Dec 2026** by [FINAL_EXECUTION_CHECKPOINT.md](FINAL_EXECUTION_CHECKPOINT.md). This file is kept as the record of the 23–24 Nov pass.
+
 **Purpose:** so the final-release work can resume without repeating finished steps. Update this file as each step completes.
 
 **Mission:** final release, judge readiness and the Codegeist 2026 submission. **Deadline:** 22 Dec 2026, 12:00 PT. **Permission freeze:** 4 Dec 2026.

@@ -2,7 +2,7 @@
 
 ## Article25 in one minute
 
-Teams describe new features in Jira long before anyone asks whether they process personal data. Article25 reads each new or changed work item, says what it found and quotes the words it relied on. It sends the items that need a decision to a privacy reviewer. It can stop a protected workflow transition (for example *To Do → In Progress*) until a reviewer has approved the **current** text, and it keeps a signed record of every decision.
+Teams describe new features in Jira long before anyone asks whether they process personal data. Article25 reads each new or changed work item, says what it found and quotes the words it relied on. It sends the items that need a decision to a privacy reviewer. It can stop a protected workflow transition (for example *To Do → In Progress*) until a reviewer's approval covers the **current** text, and it keeps a signed record of every decision.
 
 **What it is not:** it gives no legal advice and does not make anyone compliant.
 - Rule-based checks find fewer signals than AI-assisted ones.
@@ -51,7 +51,7 @@ Set-up, timings and test texts are in [JUDGE_INSTALL.md](JUDGE_INSTALL.md). Each
 | 8 | Decide | Workspace → *Approve*, rationale → **Record decision** | *Decision recorded and signed*; History shows the decision with *Signed record · Ed25519*. If signing is still pending it says *signature pending*, and an enforcing gate keeps refusing the transition | live (production, signed); automated (pending) |
 | 9 | Transition blocked without approval | Jira, enforcing, before step 8 | Jira refuses with *"Article25: This work item needs a privacy review…"* | live (production) |
 | 10 | Transition allowed after approval | Jira, after step 8 | Allowed. The panel shows *Allowed now* and *Next step: Nothing to do…* | live (production) |
-| 11 | Change the text | Jira, add the email sentence | The panel shows *Approval invalidated*, with *Contact details* new, usually within about 30 s; the gate blocks again | live (production, about 30 s) |
+| 11 | Change the text | Jira: move the work item back to *To Do*, then add the email sentence | The panel shows *Approval invalidated*, with *Contact details* new, usually within about 30 s; the gate blocks again | live (production, about 30 s) |
 | 12 | Inspect the signed record | *Record* | Both decisions (*Approved*, then *Approval invalidated* by Article25), each with its Ed25519 key ID | live (production) |
 | 13 | Export and verify | *Settings → Decision record and recovery* → **Verify the whole record**, **Download signed archive**; then the offline command | *Verified*; the CLI prints `RESULT: VALID and complete` with exit code 0 only when both `--fingerprint` and `--site` are given. A tampered copy gives exit 1; no pinned fingerprint gives exit 3 | live (production); automated (the CLI test suite) |
 

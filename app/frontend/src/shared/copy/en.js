@@ -640,7 +640,7 @@ export const copy = {
     complete: 'Complete',
     partial: 'Gaps',
     from: (list) => `from ${list.join(', ')}`,
-    scanned: (n) => `${n} workflows checked`,
+    scanned: (n) => `${n} workflow${n === 1 ? '' : 's'} checked`,
     activityTitle: 'Last 7 days',
     activityNone: 'No gate checks in the last 7 days.',
     recentAdminTitle: 'Recent gate checks',

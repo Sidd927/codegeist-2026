@@ -89,3 +89,11 @@ describe('Notices never say monitoring blocks', () => {
     expect(copy.gate.overall.not_ready.body).toMatch(/While the gate enforces/);
   });
 });
+
+describe('Workflow coverage count reads correctly for one workflow', () => {
+  it('uses the singular for one workflow and the plural otherwise', () => {
+    expect(copy.gate.scanned(1)).toBe('1 workflow checked');
+    expect(copy.gate.scanned(0)).toBe('0 workflows checked');
+    expect(copy.gate.scanned(3)).toBe('3 workflows checked');
+  });
+});
